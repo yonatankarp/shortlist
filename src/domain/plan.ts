@@ -2,6 +2,7 @@ import type { Advisory } from "./finding.ts";
 import { type AnyMove, Difficulty, fullyFixes, Group, type Move, OverrideMove, RefreshMove } from "./move.ts";
 import { advisoriesOf } from "./remediation-action.ts";
 import { type ScanReport, Verdict } from "./scan-report.ts";
+import { unreachable } from "./unreachable.ts";
 import { Theme, themeOf } from "./weakness.ts";
 
 // The facts of a short plan, one per line that applies, in order. The presenter words them; a model may reword them.
@@ -47,6 +48,8 @@ export function planOf(report: ScanReport): PlanLine[] {
     case Verdict.Critical:
     case Verdict.High:
       return urgentPlan(report);
+    default:
+      return unreachable(report.verdict);
   }
 }
 

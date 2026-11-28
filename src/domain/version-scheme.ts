@@ -16,7 +16,8 @@ export class Version {
 
 // Orders strings by UTF-16 code units, the same on every machine, unlike localeCompare.
 export function compareText(a: string, b: string): number {
-  return a < b ? -1 : a > b ? 1 : 0;
+  if (a < b) return -1;
+  return a > b ? 1 : 0;
 }
 
 // One ecosystem's version rules. Declared here, implemented next to that ecosystem's adapters and passed

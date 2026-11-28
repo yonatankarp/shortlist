@@ -88,54 +88,142 @@ const at = (major: number, minor: number, patch: number, preRelease: readonly st
   preRelease,
 });
 
+// The operators a comparator may start with.
+type Operator = "=" | "^" | "~" | "~>" | ">" | ">=" | "<" | "<=";
+// Which end of a hyphen range a version is: "from" means at least it, "to" at most it.
+type RangeEnd = "from" | "to";
+const IMPLIED: Readonly<Record<RangeEnd, Operator>> = { from: ">=", to: "<=" };
+
+const WILDCARD = /^[xX*]$/;
+const numberOf = (part: string | undefined): number | undefined =>
+  part === undefined || WILDCARD.test(part) ? undefined : Number(part);
+
+// A version as a comparator writes it, with its operator: the minor and patch may be missing (1, 1.2, 1.x), and the
+// major too (*). Its bounds are asked for only once its major is known.
+class PartialVersion {
+  readonly operator: Operator;
+  readonly major: number | undefined;
+  readonly minor: number | undefined;
+  readonly patch: number | undefined;
+  readonly preRelease: readonly string[];
+
+  constructor(
+    operator: Operator,
+    [major, minor, patch]: readonly (number | undefined)[],
+    preRelease: readonly string[],
+  ) {
+    this.operator = operator;
+    this.major = major;
+    this.minor = minor;
+    this.patch = patch;
+    this.preRelease = preRelease;
+  }
+
+  get isWildcard(): boolean {
+    return this.major === undefined;
+  }
+
+  // The lowest version it means: a missing minor or patch is 0.
+  get low(): Semver {
+    return at(this.#major, this.minor ?? 0, this.patch ?? 0, this.preRelease);
+  }
+
+  // Below every release of it, its own prereleases too.
+  get lowestPreRelease(): Semver {
+    return at(this.#major, this.minor ?? 0, this.patch ?? 0, ["0"]);
+  }
+
+  get nextMajor(): Semver {
+    return at(this.#major + 1, 0, 0, ["0"]);
+  }
+
+  get nextMinor(): Semver {
+    return at(this.#major, (this.minor ?? 0) + 1, 0, ["0"]);
+  }
+
+  get nextPatch(): Semver {
+    return at(this.#major, this.minor ?? 0, (this.patch ?? 0) + 1, ["0"]);
+  }
+
+  // Where a partial version stops: 1 stops at 2.0.0-0, 1.2 at 1.3.0-0. A full version has no end.
+  get end(): Semver | undefined {
+    if (this.minor === undefined) return this.nextMajor;
+    if (this.patch === undefined) return this.nextMinor;
+    return undefined;
+  }
+
+  // ~ allows patches, or minors when only the major is given.
+  get tildeTop(): Semver {
+    return this.minor === undefined ? this.nextMajor : this.nextMinor;
+  }
+
+  // ^ allows changes that do not touch the first non-zero part: the major, or on 0.x the minor, or on 0.0.x nothing.
+  get caretTop(): Semver {
+    if (this.#major > 0 || this.minor === undefined) return this.nextMajor;
+    if (this.minor > 0 || this.patch === undefined) return this.nextMinor;
+    return this.nextPatch;
+  }
+
+  get #major(): number {
+    return this.major ?? 0; // never read for a wildcard: boundsOf answers that first
+  }
+}
+
+// Checks of a comparator's parts, each refusing what npm does not write.
+const wildcardBeforeNumber = ([major, minor, patch]: readonly (number | undefined)[]): boolean =>
+  (minor === undefined && patch !== undefined) || (major === undefined && minor !== undefined); // x.1, 1.x.3
+const badPreRelease = (preRelease: readonly string[], patch: number | undefined): boolean =>
+  (preRelease.length > 0 && patch === undefined) || !preRelease.every((id) => IDENTIFIER.test(id));
+const leadingZero = (parts: readonly (string | undefined)[]): boolean =>
+  !parts.every((part) => part === undefined || !DIGITS.test(part) || NO_LEADING_ZERO.test(part));
+
+const isOperator = (text: string): text is Operator => Object.hasOwn(EXPAND, text);
+
+// One comparator, or one end of a hyphen range, as written; undefined when it is not one npm writes.
+function parsePartial(text: string, end?: RangeEnd): PartialVersion | undefined {
+  const match = PARTIAL.exec(text);
+  if (!match) return undefined;
+  const [, written, ...rest] = match;
+  if (end && written) return undefined; // a hyphen range's ends take no operator
+  const operator = written ?? (end ? IMPLIED[end] : "=");
+  if (!isOperator(operator)) return undefined;
+  const parts = rest.slice(0, 3);
+  const numbers = parts.map(numberOf);
+  const preRelease = rest[3]?.split(".") ?? [];
+  if (wildcardBeforeNumber(numbers)) return undefined;
+  if (badPreRelease(preRelease, numbers[2])) return undefined;
+  if (leadingZero([...parts, ...preRelease])) return undefined;
+  return new PartialVersion(operator, numbers, preRelease);
+}
+
+const atLeast = (version: Semver): Comparator => ({ op: ">=", version });
+const below = (version: Semver): Comparator => ({ op: "<", version });
+const exactly = (version: Semver): Comparator => ({ op: "=", version });
+const release = (version: Semver): Semver => ({ ...version, preRelease: [] });
+const tilde = (version: PartialVersion): Comparator[] => [atLeast(version.low), below(version.tildeTop)];
+
+// Each operator as plain bounds: one entry per operator, so a new one does not compile until it is given one.
+const EXPAND: Readonly<Record<Operator, (version: PartialVersion) => Comparator[]>> = {
+  "=": (version) => (version.end ? [atLeast(version.low), below(version.end)] : [exactly(version.low)]),
+  "~": tilde,
+  "~>": tilde,
+  "^": (version) => [atLeast(version.low), below(version.caretTop)],
+  ">": (version) => [version.end ? atLeast(release(version.end)) : { op: ">", version: version.low }],
+  ">=": (version) => [atLeast(version.low)],
+  "<": (version) => [below(version.end ? version.lowestPreRelease : version.low)],
+  "<=": (version) => [version.end ? below(version.end) : { op: "<=", version: version.low }],
+};
+
+// A wildcard holds every version, so nothing is below or above it.
+const wildcardBounds = (operator: Operator): Comparator[] => (operator === "<" || operator === ">" ? [NOTHING] : []);
+
 // One comparator, or one end of a hyphen range ("from" or "to"), as plain bounds; undefined when it is not one npm
 // writes.
-function boundsOf(text: string, end?: "from" | "to"): Comparator[] | undefined {
-  const match = PARTIAL.exec(text);
-  if (!match || (end && match[1])) return undefined;
-  const [, op = end === "to" ? "<=" : end === "from" ? ">=" : "=", ...rest] = match;
-  const [M, m, p] = rest
-    .slice(0, 3)
-    .map((part) => (part === undefined || /^[xX*]$/.test(part) ? undefined : Number(part)));
-  const pre = rest[3]?.split(".") ?? [];
-  const numbers = [...rest.slice(0, 3), ...pre].filter(
-    (part): part is string => part !== undefined && DIGITS.test(part),
-  );
-  // x.1 is not npm's
-  const wildcardFirst = (m === undefined && p !== undefined) || (M === undefined && m !== undefined);
-  const badPre = (pre.length > 0 && p === undefined) || !pre.every((id) => IDENTIFIER.test(id));
-  if (wildcardFirst || badPre || !numbers.every((n) => NO_LEADING_ZERO.test(n))) return undefined;
-  if (M === undefined) return op === "<" || op === ">" ? [NOTHING] : [];
-  const low = at(M, m ?? 0, p ?? 0, pre);
-  // the end of a partial version
-  const below = m === undefined ? at(M + 1, 0, 0, ["0"]) : p === undefined ? at(M, m + 1, 0, ["0"]) : undefined;
-  switch (op) {
-    case "=":
-      return below ? [{ op: ">=", version: low }, { op: "<", version: below }] : [{ op: "=", version: low }];
-    case "~":
-    case "~>":
-      return [
-        { op: ">=", version: low },
-        { op: "<", version: m === undefined ? at(M + 1, 0, 0, ["0"]) : at(M, m + 1, 0, ["0"]) },
-      ];
-    case "^": {
-      const top =
-        M > 0 || m === undefined
-          ? at(M + 1, 0, 0, ["0"])
-          : m > 0 || p === undefined
-            ? at(0, m + 1, 0, ["0"])
-            : at(0, 0, p + 1, ["0"]);
-      return [{ op: ">=", version: low }, { op: "<", version: top }];
-    }
-    case ">":
-      return [below ? { op: ">=", version: { ...below, preRelease: [] } } : { op: ">", version: low }];
-    case ">=":
-      return [{ op: ">=", version: low }];
-    case "<":
-      return [{ op: "<", version: below ? at(M, m ?? 0, 0, ["0"]) : low }];
-    default: // "<="
-      return [below ? { op: "<", version: below } : { op: "<=", version: low }];
-  }
+function boundsOf(text: string, end?: RangeEnd): Comparator[] | undefined {
+  const version = parsePartial(text, end);
+  if (!version) return undefined;
+  if (version.isWildcard) return wildcardBounds(version.operator);
+  return EXPAND[version.operator](version);
 }
 
 // Each set as plain comparators; undefined when any part is not read.

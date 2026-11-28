@@ -141,6 +141,21 @@ const RANGES: readonly (readonly [string, readonly string[], readonly string[]])
   ["~1.2.3-beta.2", ["1.2.3-beta.4", "1.2.4"], ["1.2.4-beta.2"]],
   ["1.2.3-beta.2", ["1.2.3-beta.2"], ["1.2.3-beta.3", "1.2.3"]],
   ["^1.2.3", ["1.2.3+build.5"], ["1.3.0-rc.1"]],
+  // Each operator on a partial or a wildcard.
+  ["<1", ["0.9.9"], ["1.0.0", "1.0.0-beta"]],
+  ["<=1.2.3", ["1.2.3", "1.2.2"], ["1.2.4"]],
+  ["<=1.2.x", ["1.2.9"], ["1.3.0"]],
+  ["=1.2", ["1.2.0", "1.2.9"], ["1.3.0", "1.1.9"]],
+  ["~1.x", ["1.0.0", "1.9.9"], ["2.0.0"]],
+  ["~>1.2", ["1.2.0", "1.2.9"], ["1.3.0"]],
+  [">=1", ["1.0.0", "9.0.0"], ["0.9.9"]],
+  ["<*", [], ["0.0.0", "1.0.0"]],
+  [">=*", ["0.0.0", "1.0.0"], []],
+  ["<=*", ["0.0.0", "1.0.0"], []],
+  ["^*", ["0.0.0", "1.0.0"], []],
+  ["~*", ["0.0.0", "1.0.0"], []],
+  ["=*", ["0.0.0", "1.0.0"], []],
+  ["^0.0.3-beta.1", ["0.0.3-beta.2", "0.0.3"], ["0.0.4", "0.0.3-alpha"]],
 ];
 
 const satisfies = (version: string, range: string) => npmVersionScheme.satisfies(npmVersionScheme.parse(version), range);
@@ -168,6 +183,12 @@ describe("Requirement: npm ranges are read, or are unknown", () => {
 
   test("Scenario: Not a range", () => {
     for (const range of ["github:user/repo", "latest", "npm:lodash@^4", "file:../lib", "https://example.com/a.tgz", "^1.2.3.4", "1.2.3-", "^01.2.3", ">=", "1.2.3 -", "~1.2-beta", "1 - 2 - 3", "^^1"]) {
+      assert.equal(satisfies("1.2.3", range), undefined, range);
+    }
+  });
+
+  test("a wildcard before a number, a bad pre-release, leading zeros, or an operator on a hyphen range's end is not read", () => {
+    for (const range of ["x.1", "*.2.3", "1.x.3", "1.2.3-a..b", "1.2.3-é", "1.2-rc.1", "01.2", "1.02", "1.2.3-01", "^1.2.3 - 2", "1.2.3 - <2", ">1 - 2"]) {
       assert.equal(satisfies("1.2.3", range), undefined, range);
     }
   });

@@ -47,6 +47,43 @@ const allIn = (tokens: readonly string[], known: ReadonlySet<string>): boolean =
   tokens.every((token) => known.has(token));
 export const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
+// What a line may name: the report's versions, advisory ids and package names, and whether it may say exploit.
+type Grounds = {
+  readonly versions: ReadonlySet<string>;
+  readonly ids: ReadonlySet<string>;
+  readonly names: ReadonlySet<string>;
+  readonly exploited: boolean;
+};
+
+function groundsOf(report: ScanReport): Grounds {
+  const { actions } = report;
+  const moves = [...report.moves, ...report.canWaitMoves];
+  const versions = new Set(
+    [...actions, ...moves]
+      .flatMap(({ from, to }) => [from, to])
+      .flatMap((version) => (version ? [version.value] : [])),
+  );
+  const advisories = actions.flatMap(advisoriesOf);
+  const ids = new Set(advisories.flatMap(({ id, cveAliases }) => [id, ...cveAliases]).map((id) => id.toUpperCase()));
+  const names = new Set([...actions.map(({ name }) => name), ...moves.flatMap(({ name }) => (name ? [name] : []))]);
+  return { versions, ids, names, exploited: actions.some((action) => action.exploited) };
+}
+
+// Throws for a line that names anything the report does not have, or is not plain and short.
+function checkLine(text: string, { versions, ids, names, exploited }: Grounds): void {
+  if (text.trim() === "") throw new InvalidSummary("A line must not be empty.");
+  if (!allIn(versionsIn(text), versions)) throw new InvalidSummary("It names a version no move or action has.");
+  if (!allIn(idsIn(text), ids)) throw new InvalidSummary("It names an advisory no action has.");
+  if (!allIn(namesIn(text, ids), names)) throw new InvalidSummary("It names a package no move or action has.");
+  if (UNSAFE.test(text)) throw new InvalidSummary("It holds a link, markup, code or a control character.");
+  if (COMMAND.test(text)) throw new InvalidSummary("It holds a command.");
+  if (!exploited && EXPLOIT.test(text)) throw new InvalidSummary("It says exploit, and no action is exploited.");
+  if (sentences(text) > MAX_LINE_SENTENCES || text.length > MAX_LINE_LENGTH) {
+    const limit = `${MAX_LINE_SENTENCES} sentences and ${MAX_LINE_LENGTH} characters`;
+    throw new InvalidSummary(`A line must be at most ${limit}.`);
+  }
+}
+
 // A report's plan: a model's lines, or, with none, the lines the presenter builds from the plan's facts. It is shown
 // beside the report and never read to decide anything.
 export class Summary {
@@ -67,30 +104,8 @@ export class Summary {
       throw new InvalidSummary("A report with a malicious action gets the plan's own words.");
     }
     if (lines.length !== planOf(report).length) throw new InvalidSummary("It must have one line per line of the plan.");
-    const moves = [...report.moves, ...report.canWaitMoves];
-    const versions = new Set(
-      [...actions, ...moves]
-        .flatMap(({ from, to }) => [from, to])
-        .flatMap((version) => (version ? [version.value] : [])),
-    );
-    const advisories = actions.flatMap(advisoriesOf);
-    const ids = new Set(advisories.flatMap(({ id, cveAliases }) => [id, ...cveAliases]).map((id) => id.toUpperCase()));
-    const names = new Set([...actions.map(({ name }) => name), ...moves.flatMap(({ name }) => (name ? [name] : []))]);
-    for (const text of lines) {
-      if (text.trim() === "") throw new InvalidSummary("A line must not be empty.");
-      if (!allIn(versionsIn(text), versions)) throw new InvalidSummary("It names a version no move or action has.");
-      if (!allIn(idsIn(text), ids)) throw new InvalidSummary("It names an advisory no action has.");
-      if (!allIn(namesIn(text, ids), names)) throw new InvalidSummary("It names a package no move or action has.");
-      if (UNSAFE.test(text)) throw new InvalidSummary("It holds a link, markup, code or a control character.");
-      if (COMMAND.test(text)) throw new InvalidSummary("It holds a command.");
-      if (!actions.some((action) => action.exploited) && EXPLOIT.test(text)) {
-        throw new InvalidSummary("It says exploit, and no action is exploited.");
-      }
-      if (sentences(text) > MAX_LINE_SENTENCES || text.length > MAX_LINE_LENGTH) {
-        const limit = `${MAX_LINE_SENTENCES} sentences and ${MAX_LINE_LENGTH} characters`;
-        throw new InvalidSummary(`A line must be at most ${limit}.`);
-      }
-    }
+    const grounds = groundsOf(report);
+    for (const text of lines) checkLine(text, grounds);
     return new Summary(lines, true);
   }
 

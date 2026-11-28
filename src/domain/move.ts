@@ -1,6 +1,7 @@
 import { type Hop, packageKey } from "./finding.ts";
 import type { RemediationAction } from "./remediation-action.ts";
 import { Severity } from "./severity.ts";
+import { unreachable } from "./unreachable.ts";
 import type { Version, VersionScheme } from "./version-scheme.ts";
 
 // A version a package lists in the registry, with the ranges it depends on by name.
@@ -63,10 +64,16 @@ export abstract class Move<K extends MoveKind = MoveKind> {
     this.to = to;
     this.items = items;
     this.difficulty = items.some(({ action }) => action.malicious) ? Difficulty.Remove : this.fixDifficulty(scheme);
+    this.group = this.#groupFor(urgency);
+    Object.freeze(this);
+  }
+
+  // Can wait for a Can wait action; else Do now when its top action is alarming or it drops in, else This week.
+  #groupFor(urgency: Urgency): Group {
+    if (urgency === Urgency.CanWait) return Group.CanWait;
     const { malicious, exploited, severity } = this.top;
     const now = malicious || exploited || severity === Severity.Critical || this.difficulty === Difficulty.DropIn;
-    this.group = urgency === Urgency.CanWait ? Group.CanWait : now ? Group.DoNow : Group.ThisWeek;
-    Object.freeze(this);
+    return now ? Group.DoNow : Group.ThisWeek;
   }
 
   // Its highest-ranked action, which sets its risk.
@@ -305,6 +312,8 @@ function moveFor(
       const noFix = actions.find((other) => other.direct && other.name === top.name && !other.to);
       return noFix ? own(noFix, paths) : override(action, to, paths);
     }
+    default:
+      return unreachable(climbed);
   }
 }
 
