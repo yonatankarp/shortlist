@@ -1,0 +1,93 @@
+schema: spec-driven
+
+context: |
+  ## Product
+  Shortlist: a user pastes the URL of a public GitHub repository. The service reads its
+  package-lock.json, checks every installed package against OSV.dev and the CISA known exploited
+  vulnerabilities (KEV) catalog, and answers one question: which dependency updates to make first,
+  and why.
+
+  ## Customer
+  An engineering lead with no dedicated security team. Not a security expert. They want a short,
+  convincing list of updates, not a scanner report.
+
+  ## Scope
+  - Public github.com repositories, npm lockfile v2 or v3 at the repository root.
+  - In-memory storage, no login. The server listens on 127.0.0.1 only; production would need auth.
+  - One page: the headline, the plan, "Start here", "Do now", and folded "This week", "Can wait" and
+    what was skipped.
+
+  ## Ubiquitous language
+  - Dependency: one installed package version from the lockfile (name, version, direct or
+    indirect, runtime or development only). Development only means every lockfile entry of it is
+    `dev: true`.
+  - Advisory: an OSV.dev record (id, CVE aliases, severity, summary).
+  - Malicious: an advisory whose own id starts with `MAL-`.
+  - Exploited: an advisory with a CVE alias listed in KEV.
+  - Finding: an advisory that affects a dependency's installed version.
+  - Action: "update X to Y" (or "remove X" when it is malicious and has no clean version), with the
+    findings it resolves and the one reason it ranks where it does.
+  - Path: how an indirect dependency got in, from a direct dependency, e.g. express → body-parser.
+  - Way: one path in per direct dependency that reaches a package, the shortest from it.
+  - Move: what the customer changes to fix Fix first actions: a refresh of package-lock.json, an update
+    of a direct dependency, an override, or a package's own update, remove or replace.
+  - Difficulty: Remove, Drop-in, May need code changes, or No fix yet.
+  - Do now: malicious, exploited or critical moves, and high drop-ins. This week: the other urgent moves.
+  - Fix first: malicious, exploited, or critical or high in runtime code. Can wait: everything else.
+  - Skipped: a lockfile entry or advisory the scan could not use, each with its reason. Logged,
+    returned by the API and shown on the page; never silently dropped.
+  - Plan: 1 to 5 short lines built from the report and its moves, which a language model may reword
+    when its lines pass the grounding check. Never read to decide anything.
+
+  ## Architecture (hexagonal, as in scan-review)
+  test/architecture.test.ts enforces import direction and bans packages and Node builtins in
+  domain and application. Time and ids reach the domain through ports or arguments, never globals.
+  - src/domain: entities, value objects, domain services, domain errors. Pure and immutable: no
+    I/O, no packages, no Node builtins (src/domain/tsconfig.json compiles it with no types).
+  - src/application: use cases, the scan runner, and the port interfaces they need, the Logger
+    port included. Depends only on domain.
+  - src/adapters/inbound/http: Fastify routes, server-sent events, the presenter, the built page.
+  - src/adapters/outbound/{github,osv,kev,npm,llm,in-memory}: each translates an outside format (npm
+    covers the lockfile and the registry) into
+    domain objects, so that format never reaches the domain.
+  - src/main.ts: the composition root; the only place adapters are wired to use cases.
+  - web/: the React page. It may import from src/ only types, and only from the HTTP adapter.
+  Conventions: layer names as constants; named values as `as const` objects (no enums); classes
+  for state or configuration, functions for stateless logic.
+
+  ## Tests
+  Tests are written before the code, and each scenario maps to a test named after it. Domain:
+  plain unit tests. Application: hand-written in-memory fakes, no mocking library. Adapters:
+  recorded answers through a fake fetch, never the network or a real model. HTTP:
+  fastify.inject(). Page: Vitest, happy-dom and Testing Library, against a hand-written API fake.
+  No tautological tests. Delete a test that only restates the implementation, checks a constant
+  against itself, asserts only on what a fake was told to return, or would still pass with the
+  code under test removed.
+
+  ## Tech
+  Node 26 runs TypeScript directly (type stripping), so only erasable syntax: no enums, namespaces
+  or constructor parameter properties. Imports use .ts extensions. tsc only type-checks.
+  Fastify is the only runtime dependency. Dependencies are pinned exactly and `npm audit` reports 0.
+
+  ## Workflow
+  One local branch per step, merged into main with `git merge --no-ff`. An OpenSpec change is
+  proposed on a `spec/` branch and reviewed before it is built.
+
+rules:
+  proposal:
+    - Keep it under one page.
+    - State the customer value first.
+    - List what is cut as one-line next steps.
+  specs:
+    - Use SHALL in requirements.
+    - Give each requirement 1-3 WHEN/THEN scenarios.
+    - Every scenario must be testable without the network.
+    - Use the ubiquitous language terms exactly.
+  design:
+    - Name the layer of every new type.
+    - Justify every new port.
+    - Record trade-offs and the simpler alternative that was rejected.
+  tasks:
+    - Order tasks test-first; each implementation task follows the failing-test task it satisfies.
+    - Keep each task small enough for one commit.
+    - When a task copies a test file, name the tests it drops as tautological, and why.
