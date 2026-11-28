@@ -26,7 +26,6 @@ function action(name: string): RemediationAction {
     otherWays: 0,
     ways: [],
     wanted: [],
-    mayNeedCodeChanges: false,
   };
 }
 

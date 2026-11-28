@@ -21,7 +21,6 @@ export type RemediationAction = {
   readonly otherWays: number;
   readonly ways: readonly (readonly Hop[])[]; // as its Dependency has them
   readonly wanted: readonly string[];
-  readonly mayNeedCodeChanges: boolean; // the target crosses what the version scheme treats as compatible
 };
 
 // Every advisory on it: those its target resolves, then those it does not.

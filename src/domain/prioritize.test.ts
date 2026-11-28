@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { distinctAdvisories, finding, fixedIn, malicious, v } from "../../test/domain-support.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
+import { Difficulty } from "./move.ts";
 import { prioritize } from "./prioritize.ts";
 import { Reason, reasonOf } from "./remediation-action.ts";
 import { type ScanReport, Verdict } from "./scan-report.ts";
@@ -105,17 +106,17 @@ describe("Requirement: Advisories without a fix are flagged, never hidden", () =
 
 describe("Requirement: Updates that may need code changes are marked", () => {
   test("Scenario: Major update", () => {
-    const action = onlyAction([finding({ name: "minimist", version: "0.0.8", ranges: fixedIn("1.2.6") })]);
-    assert.equal(action.to?.value, "1.2.6");
-    assert.equal(action.mayNeedCodeChanges, true);
+    const report = review([finding({ name: "minimist", version: "0.0.8", ranges: fixedIn("1.2.6") })]);
+    assert.equal(report.actions[0]?.to?.value, "1.2.6");
+    assert.equal(report.moves[0]?.difficulty, Difficulty.CodeChanges);
   });
 
   test("Scenario: Compatible update", () => {
-    assert.equal(onlyAction([finding({ name: "lodash", version: "4.17.15", ranges: fixedIn("4.17.21") })]).mayNeedCodeChanges, false);
+    assert.notEqual(review([finding({ name: "lodash", version: "4.17.15", ranges: fixedIn("4.17.21") })]).moves[0]?.difficulty, Difficulty.CodeChanges);
   });
 
   test("an action without a target is not marked", () => {
-    assert.equal(onlyAction([finding({ ranges: [everyVersion] })]).mayNeedCodeChanges, false);
+    assert.notEqual(review([finding({ ranges: [everyVersion] })]).moves[0]?.difficulty, Difficulty.CodeChanges);
   });
 });
 
@@ -271,7 +272,7 @@ describe("Requirement: Fix first holds only the urgent fixes", () => {
   });
 });
 
-describe("Requirement: Each action gives one reason", () => {
+describe("Requirement: Each move gives one reason", () => {
   test("Scenario: Exploited and critical", () => {
     assert.equal(reasonOf(onlyAction([finding({ exploited: true, severity: Severity.Critical })])), Reason.Exploited);
   });

@@ -44,7 +44,6 @@ function toAction({ dependency, findings }: Group, scheme: VersionScheme): Remed
     otherWays: dependency.otherWays,
     ways: dependency.ways,
     wanted: dependency.wanted,
-    mayNeedCodeChanges: target !== undefined && scheme.isBreaking(dependency.version, target),
   };
 }
 
