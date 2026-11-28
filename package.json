@@ -13,7 +13,7 @@
     "build": "vite build web",
     "mock:scenarios": "node test/mock-scenarios.ts",
     "test": "node --test \"src/**/*.test.ts\" \"test/**/*.test.ts\" && vitest run --root web --passWithNoTests",
-    "typecheck": "tsc",
+    "typecheck": "tsc && tsc -p src/domain",
     "check": "npm run typecheck && npm test"
   },
   "devDependencies": {
