@@ -1,0 +1,13 @@
+{
+  // The domain compiles with JavaScript only: no Node or web globals (fetch, process, URL, crypto),
+  // and rootDir makes any import from outside src/domain a compile error.
+  "extends": "../../tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    "lib": ["esnext"],
+    "rootDir": "."
+  },
+  "include": ["."],
+  // Tests import node:test and node:assert; the root config type-checks them.
+  "exclude": ["**/*.test.ts"]
+}
