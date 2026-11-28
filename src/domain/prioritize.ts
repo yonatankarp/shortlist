@@ -1,7 +1,7 @@
-import type { Dependency, Finding } from "./finding.ts";
-import { planMoves, type Releases } from "./move.ts";
+import { type Dependency, type Finding, packageKey } from "./finding.ts";
+import { planMoves, type Releases, Urgency } from "./move.ts";
 import type { RemediationAction } from "./remediation-action.ts";
-import { ScanReport, Verdict } from "./scan-report.ts";
+import { ScanReport } from "./scan-report.ts";
 import { mostSevere, Severity, severityRank } from "./severity.ts";
 import type { Skipped } from "./skipped.ts";
 import { upgradeTarget } from "./upgrade-target.ts";
@@ -13,7 +13,7 @@ type Group = { readonly dependency: Dependency; readonly findings: readonly Find
 // The lockfile adapter already merged each name and version into one Dependency, so a group only collects
 // its findings, keeping the first of each advisory.
 function groupByInstalledVersion(findings: readonly Finding[]): Group[] {
-  const groups = Map.groupBy(findings, ({ dependency }) => `${dependency.name}@${dependency.version.value}`);
+  const groups = Map.groupBy(findings, ({ dependency }) => packageKey(dependency));
   return [...groups.values()].map((listed) => {
     const seen = new Set<string>();
     return {
@@ -86,39 +86,46 @@ function isFixFirst(action: RemediationAction): boolean {
   return action.malicious || action.exploited || (!action.dev && isCriticalOrHigh(action.severity));
 }
 
-function verdictOf(findings: readonly Finding[], fixFirst: readonly RemediationAction[]): Verdict {
-  if (findings.length === 0) return Verdict.Clean;
-  if (fixFirst.length === 0) return Verdict.NothingUrgent;
-  if (fixFirst.some((action) => action.malicious || action.exploited || action.severity === Severity.Critical)) return Verdict.Critical;
-  return Verdict.High;
-}
+// A scan's actions, each list in rank order.
+export type Ranked = {
+  readonly fixFirst: readonly RemediationAction[];
+  readonly canWait: readonly RemediationAction[];
+};
 
-// So the verdict is never read as hiding a critical advisory it set aside. A runtime critical is always in
-// Fix first, so these are critical advisories in development-only packages.
-function criticalWaiting(canWait: readonly RemediationAction[], verdict: Verdict): number {
-  if (verdict === Verdict.Critical) return 0;
-  const advisories = canWait.flatMap((action) => [...action.advisoriesResolved, ...action.unfixed]);
-  return new Set(advisories.filter(({ severity }) => severity === Severity.Critical).map(({ id }) => id)).size;
-}
-
-// Turns a scan's findings into its review. Pure: everything it needs is passed in. Without the registry's releases,
-// every nested action a refresh does not fix is its own move.
-export function prioritize(findings: readonly Finding[], packagesChecked: number, skipped: readonly Skipped[], scheme: VersionScheme, releases: Releases = new Map()): ScanReport {
+// Turns a scan's findings into its ranked actions. Pure: everything it needs is passed in.
+export function rankActions(findings: readonly Finding[], scheme: VersionScheme): Ranked {
   const ranked = groupByInstalledVersion(findings)
     .map((group) => toAction(group, scheme))
     .sort(byRank(scheme));
-  const fixFirst = ranked.filter(isFixFirst);
-  const canWait = ranked.filter((action) => !isFixFirst(action));
-  const verdict = verdictOf(findings, fixFirst);
+  return { fixFirst: ranked.filter(isFixFirst), canWait: ranked.filter((action) => !isFixFirst(action)) };
+}
+
+// The review of ranked actions: their moves, and what the scan checked and skipped. Without the registry's
+// releases, every nested action a refresh does not fix is its own move.
+export function reportOf(
+  { fixFirst, canWait }: Ranked,
+  packagesChecked: number,
+  skipped: readonly Skipped[],
+  scheme: VersionScheme,
+  releases: Releases = new Map(),
+): ScanReport {
   return ScanReport.of({
-    verdict,
-    criticalWaiting: criticalWaiting(canWait, verdict),
     fixFirst,
     canWait,
-    moves: planMoves(fixFirst, releases, scheme),
-    canWaitMoves: planMoves(canWait, releases, scheme, true),
+    moves: planMoves(fixFirst, Urgency.FixFirst, releases, scheme),
+    canWaitMoves: planMoves(canWait, Urgency.CanWait, releases, scheme),
     packagesChecked,
-    advisoryCount: new Set(findings.map((finding) => finding.advisory.id)).size,
     skipped,
   });
+}
+
+// Ranks the findings and reviews them at once, for a caller that has the releases up front.
+export function prioritize(
+  findings: readonly Finding[],
+  packagesChecked: number,
+  skipped: readonly Skipped[],
+  scheme: VersionScheme,
+  releases: Releases = new Map(),
+): ScanReport {
+  return reportOf(rankActions(findings, scheme), packagesChecked, skipped, scheme, releases);
 }

@@ -1,4 +1,5 @@
 import { planOf } from "./plan.ts";
+import { advisoriesOf } from "./remediation-action.ts";
 import type { ScanReport } from "./scan-report.ts";
 
 export class InvalidSummary extends Error {}
@@ -7,11 +8,24 @@ const MAX_LINE_LENGTH = 200;
 const MAX_LINE_SENTENCES = 2;
 
 const VERSION = /\d+(?:\.\d+)+(?:-[\w.-]+)?(?:\+[\w.-]+)?/g;
-const ADVISORY_ID = /\b[A-Z]{2,}(?:-[A-Z0-9]+){2,}\b/gi; // GHSA-xxxx-xxxx-xxxx, CVE-2021-23337, MAL-2025-1, PYSEC-2021-1
+// GHSA-xxxx-xxxx-xxxx, CVE-2021-23337, MAL-2025-1, PYSEC-2021-1
+const ADVISORY_ID = /\b[A-Z]{2,}(?:-[A-Z0-9]+){2,}\b/gi;
 // A scoped name, or a lowercase hyphenated word: what a package name looks like in prose.
 const NAME = /(?<![\w@./-])(?:@[a-z0-9][\w.-]*\/[\w.-]+|[a-z][a-z0-9_.]*(?:-[a-z0-9_.]+)+)/g;
 // Hyphenated English a plan may use, which is no package name.
-const ENGLISH: ReadonlySet<string> = new Set(["drop-in", "end-to-end", "up-to-date", "built-in", "follow-up", "third-party", "well-known", "long-term", "short-term", "open-source", "real-world"]);
+const ENGLISH: ReadonlySet<string> = new Set([
+  "drop-in",
+  "end-to-end",
+  "up-to-date",
+  "built-in",
+  "follow-up",
+  "third-party",
+  "well-known",
+  "long-term",
+  "short-term",
+  "open-source",
+  "real-world",
+]);
 // A link (a scheme, www. or a bare domain with a path, not a scoped package), markup, a code span or a control
 // character: the page shows each line as plain text.
 const UNSAFE = /:\/\/|www\.|(?<![@\w.-])[\w-]+(?:\.[\w-]+)*\.[a-z]{2,}\/|<|\]\(|`|[\u0000-\u001f\u007f]/i;
@@ -24,9 +38,13 @@ const trim = (token: string) => token.replace(/[.-]+$/, "");
 const versionsIn = (text: string): string[] => (text.match(VERSION) ?? []).map(trim);
 // A hyphenated word is an id only when it starts in capitals or holds a digit.
 const idsIn = (text: string): string[] =>
-  (text.match(ADVISORY_ID) ?? []).filter((token) => /^[A-Z]+-/.test(token) || /\d/.test(token)).map((token) => token.toUpperCase());
-const namesIn = (text: string, ids: ReadonlySet<string>): string[] => (text.match(NAME) ?? []).map(trim).filter((token) => !ids.has(token.toUpperCase()) && !ENGLISH.has(token));
-const allIn = (tokens: readonly string[], known: ReadonlySet<string>): boolean => tokens.every((token) => known.has(token));
+  (text.match(ADVISORY_ID) ?? [])
+    .filter((token) => /^[A-Z]+-/.test(token) || /\d/.test(token))
+    .map((token) => token.toUpperCase());
+const namesIn = (text: string, ids: ReadonlySet<string>): string[] =>
+  (text.match(NAME) ?? []).map(trim).filter((token) => !ids.has(token.toUpperCase()) && !ENGLISH.has(token));
+const allIn = (tokens: readonly string[], known: ReadonlySet<string>): boolean =>
+  tokens.every((token) => known.has(token));
 export const plural = (count: number, one: string, many: string): string => `${count} ${count === 1 ? one : many}`;
 
 // A report's plan: a model's lines, or, with none, the lines the presenter builds from the plan's facts. It is shown
@@ -45,11 +63,17 @@ export class Summary {
   static of(report: ScanReport, lines: readonly string[]): Summary {
     const { actions } = report;
     // A malicious action keeps the plan's fixed words: nothing a model writes may soften them.
-    if (actions.some((action) => action.malicious)) throw new InvalidSummary("A report with a malicious action gets the plan's own words.");
+    if (actions.some((action) => action.malicious)) {
+      throw new InvalidSummary("A report with a malicious action gets the plan's own words.");
+    }
     if (lines.length !== planOf(report).length) throw new InvalidSummary("It must have one line per line of the plan.");
     const moves = [...report.moves, ...report.canWaitMoves];
-    const versions = new Set([...actions, ...moves].flatMap(({ from, to }) => [from, to].flatMap((version) => (version ? [version.value] : []))));
-    const advisories = actions.flatMap(({ advisoriesResolved, unfixed }) => [...advisoriesResolved, ...unfixed]);
+    const versions = new Set(
+      [...actions, ...moves]
+        .flatMap(({ from, to }) => [from, to])
+        .flatMap((version) => (version ? [version.value] : [])),
+    );
+    const advisories = actions.flatMap(advisoriesOf);
     const ids = new Set(advisories.flatMap(({ id, cveAliases }) => [id, ...cveAliases]).map((id) => id.toUpperCase()));
     const names = new Set([...actions.map(({ name }) => name), ...moves.flatMap(({ name }) => (name ? [name] : []))]);
     for (const text of lines) {
@@ -59,9 +83,12 @@ export class Summary {
       if (!allIn(namesIn(text, ids), names)) throw new InvalidSummary("It names a package no move or action has.");
       if (UNSAFE.test(text)) throw new InvalidSummary("It holds a link, markup, code or a control character.");
       if (COMMAND.test(text)) throw new InvalidSummary("It holds a command.");
-      if (!actions.some((action) => action.exploited) && EXPLOIT.test(text)) throw new InvalidSummary("It says exploit, and no action is exploited.");
+      if (!actions.some((action) => action.exploited) && EXPLOIT.test(text)) {
+        throw new InvalidSummary("It says exploit, and no action is exploited.");
+      }
       if (sentences(text) > MAX_LINE_SENTENCES || text.length > MAX_LINE_LENGTH) {
-        throw new InvalidSummary(`A line must be at most ${MAX_LINE_SENTENCES} sentences and ${MAX_LINE_LENGTH} characters.`);
+        const limit = `${MAX_LINE_SENTENCES} sentences and ${MAX_LINE_LENGTH} characters`;
+        throw new InvalidSummary(`A line must be at most ${limit}.`);
       }
     }
     return new Summary(lines, true);

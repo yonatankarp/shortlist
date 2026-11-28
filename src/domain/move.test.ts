@@ -3,7 +3,19 @@ import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { finding, fixedIn, malicious, v } from "../../test/domain-support.ts";
 import { AffectedRange, type Finding, type Hop } from "./finding.ts";
-import { Difficulty, Group, type Move, MoveKind, registryNames, type Releases } from "./move.ts";
+import {
+  type AnyMove,
+  Difficulty,
+  Group,
+  type Move,
+  MoveKind,
+  OverrideMove,
+  OwnMove,
+  RefreshMove,
+  registryNames,
+  type Releases,
+  UpdateMove,
+} from "./move.ts";
 import { prioritize } from "./prioritize.ts";
 import { Severity } from "./severity.ts";
 
@@ -311,5 +323,54 @@ describe("Requirement: Can wait counts updates too", () => {
   test("a can-wait package climbs its ways as an urgent one does", () => {
     const bson = finding({ name: "bson", version: "1.0.9", severity: Severity.Moderate, direct: false, ways: BSON.dependency.ways.map((hops) => [...hops]), wanted: ["~1.0.4"], ranges: fixedIn("1.1.4") });
     assert.deepEqual(waitingOf([bson], registry(MONGODB_RELEASES)).map(line), ["update mongodb 3.1.1 → 3.1.13: bson"]);
+  });
+});
+
+describe("the kinds of move are a closed set", () => {
+  test("each move is made as the class of its kind", () => {
+    const CLASS_OF: Readonly<Record<MoveKind, Function>> = {
+      [MoveKind.Refresh]: RefreshMove,
+      [MoveKind.Update]: UpdateMove,
+      [MoveKind.Override]: OverrideMove,
+      [MoveKind.Own]: OwnMove,
+    };
+    const nconf = finding({
+      name: "nconf",
+      version: "0.10.0",
+      direct: false,
+      ways: [way("forever@3.0.4 ^3.0.0", "nconf@0.10.0 ^0.10.0")],
+      wanted: ["^0.10.0"],
+      ranges: fixedIn("0.11.4"),
+    });
+    const minimist = finding({
+      name: "minimist",
+      version: "1.2.5",
+      direct: false,
+      ways: [way("a@1.0.0 ^1.0.0", "minimist@1.2.5 ^1.2.5")],
+      wanted: ["^1.2.5"],
+      ranges: fixedIn("1.2.6"),
+    });
+    const releases = registry({ forever: { "3.0.4": { nconf: "^0.10.0" } }, nconf: { "0.10.0": {}, "0.11.4": {} } });
+    const moves = [...movesOf([minimist, nconf, finding({ name: "qs" })], releases), ...movesOf([BSON])];
+    assert.deepEqual(moves.map(({ kind }) => kind).sort(), Object.values(MoveKind).sort(), "one move of every kind");
+    for (const move of moves) assert.ok(move instanceof CLASS_OF[move.kind], `${move.kind} is made as its own class`);
+  });
+
+  test("a switch over a move that leaves out a kind does not compile", () => {
+    // Typecheck proves this one: the directive fails the build if the left-out kind ever stops being an error.
+    const word = (move: AnyMove): string => {
+      switch (move.kind) {
+        case MoveKind.Refresh:
+        case MoveKind.Update:
+        case MoveKind.Override:
+          return move.kind;
+        default: {
+          // @ts-expect-error: an Own move reaches the default, so it is not `never`
+          const missed: never = move;
+          return `no case for ${(missed as AnyMove).kind}`;
+        }
+      }
+    };
+    assert.equal(word(movesOf([BSON])[0] as AnyMove), "no case for own");
   });
 });

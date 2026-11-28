@@ -2,11 +2,21 @@
 // code: it imports the npm adapter.
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import { AffectedRange, Finding, type Hop } from "../src/domain/finding.ts";
+import { advisoriesOf } from "../src/domain/remediation-action.ts";
+import { type Scan, STEPS } from "../src/domain/scan.ts";
+import type { ScanReport } from "../src/domain/scan-report.ts";
 import { Severity } from "../src/domain/severity.ts";
 import type { Version } from "../src/domain/version-scheme.ts";
 
 // The domain tests write versions as npm writes them.
 export const v = (raw: string): Version => npmVersionScheme.parse(raw);
+
+// The step a scan is at, by its index into the steps.
+export const stepOf = ({ stepIndex }: Scan) => (stepIndex === undefined ? undefined : STEPS[stepIndex]);
+
+// How many distinct advisories a report's actions hold: one affecting two installed versions counts once.
+export const distinctAdvisories = ({ actions }: ScanReport): number =>
+  new Set(actions.flatMap(advisoriesOf).map(({ id }) => id)).size;
 
 // Every version below `version` is affected, and `version` fixes it.
 export const fixedIn = (version: string): AffectedRange[] => [AffectedRange.of({ fixed: v(version) })];

@@ -10,7 +10,9 @@ export type UpgradeTarget = {
 // Fixable: every range that contains the installed version, and a Finding always has one, ends before a
 // fixed version.
 function isFixable(finding: Finding, installed: Version, scheme: VersionScheme): boolean {
-  return finding.ranges.filter((range) => range.contains(installed, scheme)).every((range) => range.fixed !== undefined);
+  return finding.ranges
+    .filter((range) => range.contains(installed, scheme))
+    .every((range) => range.fixed !== undefined);
 }
 
 function affects(finding: Finding, version: Version, scheme: VersionScheme): boolean {

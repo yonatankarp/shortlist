@@ -22,7 +22,9 @@ export class RepoRef {
   static of(owner: string, name: string): RepoRef {
     // Unsafe input is not quoted back: it is exactly what this rule keeps out of URLs and messages.
     if (!isSafeSegment(owner) || !isSafeSegment(name)) {
-      throw new InvalidRepoRef('Owner and repository names may only contain letters, digits, ".", "_" and "-", up to 100 characters.');
+      throw new InvalidRepoRef(
+        'Owner and repository names may only contain letters, digits, ".", "_" and "-", up to 100 characters.',
+      );
     }
     return new RepoRef(owner, name);
   }

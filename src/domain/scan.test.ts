@@ -1,16 +1,20 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
+import { finding, stepOf } from "../../test/domain-support.ts";
+import { prioritize } from "./prioritize.ts";
 import { RepoRef } from "./repo-ref.ts";
 import { Scan, ScanStatus, ScanStep, STEPS } from "./scan.ts";
 import { ScanId } from "./scan-id.ts";
-import { ScanReport, Verdict } from "./scan-report.ts";
+import { Verdict } from "./scan-report.ts";
+import { Severity } from "./severity.ts";
 import { Summary } from "./summary.ts";
 
 const EXPRESS = RepoRef.of("expressjs", "express");
 const FIRST_ID = ScanId.of("019a6c2e-7c1f-7e3a-9b1d-4f2a8c3e5d10");
 
 // A report whose verdict is high. A Scan keeps its report as given, so the rest of it does not matter here.
-const REPORT = ScanReport.of({ verdict: Verdict.High, criticalWaiting: 0, fixFirst: [], canWait: [], moves: [], canWaitMoves: [], packagesChecked: 0, advisoryCount: 0, skipped: [] });
+const REPORT = prioritize([finding({ severity: Severity.High })], 1, [], npmVersionScheme);
 const SUMMARY = Summary.plan();
 
 function queuedScan(): Scan {
@@ -20,22 +24,22 @@ function queuedScan(): Scan {
 // A started scan advanced until it reaches `step`.
 function runningAt(step: ScanStep): Scan {
   let scan = queuedScan().start();
-  while (scan.step !== step) scan = scan.advance();
+  while (stepOf(scan) !== step) scan = scan.advance();
   return scan;
 }
 
 // The transition must throw and leave the scan exactly as it was.
 function assertRejected(scan: Scan, transition: (scan: Scan) => unknown): void {
-  const before = { status: scan.status, step: scan.step };
+  const before = { status: scan.status, step: stepOf(scan) };
   assert.throws(() => transition(scan), Error);
-  assert.deepEqual({ status: scan.status, step: scan.step }, before);
+  assert.deepEqual({ status: scan.status, step: stepOf(scan) }, before);
 }
 
 describe("Requirement: A new scan starts queued", () => {
   test("Scenario: Scan is created", () => {
     const scan = queuedScan();
     assert.equal(scan.status, ScanStatus.Queued);
-    assert.equal(scan.step, undefined);
+    assert.equal(stepOf(scan), undefined);
     assert.equal(scan.repo, EXPRESS);
     assert.ok(scan.id.equals(FIRST_ID));
   });
@@ -49,21 +53,21 @@ describe("Requirement: A new scan starts queued", () => {
 
 describe("Requirement: A scan's progress is shown in named steps", () => {
   test("the six steps, in order", () => {
-    assert.deepEqual(STEPS, ["Reading package-lock.json", "Looking up advisories", "Checking known exploited", "Finding the right updates", "Ranking", "Writing the summary"]);
+    assert.deepEqual(STEPS, ["reading-lockfile", "looking-up-advisories", "checking-exploited", "finding-updates", "ranking", "writing-summary"]);
   });
 
   test("Scenario: Scan starts", () => {
     const queued = queuedScan();
     const running = queued.start();
     assert.equal(running.status, ScanStatus.Running);
-    assert.equal(running.step, ScanStep.ReadingLockfile);
+    assert.equal(stepOf(running), ScanStep.ReadingLockfile);
     assert.equal(running.stepIndex, 0);
     assert.equal(queued.status, ScanStatus.Queued, "the original scan is not changed");
   });
 
   test("Scenario: Running", () => {
     const advanced = runningAt(ScanStep.ReadingLockfile).advance();
-    assert.equal(advanced.step, ScanStep.LookingUpAdvisories);
+    assert.equal(stepOf(advanced), ScanStep.LookingUpAdvisories);
     assert.equal(advanced.stepIndex, 1);
   });
 

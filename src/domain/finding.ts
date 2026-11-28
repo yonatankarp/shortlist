@@ -3,6 +3,10 @@ import type { Version, VersionScheme } from "./version-scheme.ts";
 
 export class InvalidFinding extends Error {}
 
+// The one key for an installed package version: "name@version".
+export const packageKey = ({ name, version }: { readonly name: string; readonly version: Version }): string =>
+  `${name}@${version.value}`;
+
 // One package on a way in: its name, its installed version (none for an entry the scan skipped) and the range its
 // parent, or the project, declares for it.
 export type Hop = { readonly name: string; readonly version: Version | undefined; readonly range: string | undefined };
@@ -86,11 +90,16 @@ export class Finding {
     // A stray advisory would otherwise count as resolved or unfixed, and could set the verdict.
     if (!ranges.some((range) => range.contains(dependency.version, scheme))) {
       throw new InvalidFinding(
-        `${advisory.id} does not affect ${dependency.name}@${dependency.version.value}: none of its ranges contains that version.`,
+        `${advisory.id} does not affect ${packageKey(dependency)}: none of its ranges contains that version.`,
       );
     }
     return new Finding(
-      { ...dependency, path: [...dependency.path], ways: dependency.ways.map((way) => [...way]), wanted: [...dependency.wanted] },
+      {
+        ...dependency,
+        path: [...dependency.path],
+        ways: dependency.ways.map((way) => [...way]),
+        wanted: [...dependency.wanted],
+      },
       { ...advisory, cveAliases: [...advisory.cveAliases], cweIds: [...advisory.cweIds] },
       [...ranges],
     );

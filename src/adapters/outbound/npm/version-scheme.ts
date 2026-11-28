@@ -11,8 +11,8 @@ function refuse(raw: string, why: string): InvalidVersion {
   return new InvalidVersion(`"${raw}" is not a semantic version: ${why}.`);
 }
 
-// Strict semver, the form the npm registry stores versions in: MAJOR.MINOR.PATCH, an optional -pre.release and an optional
-// +build. Build metadata is cut at the first "+" and the pre-release at the first "-", because pre-release
+// Strict semver, the form the npm registry stores versions in: MAJOR.MINOR.PATCH, an optional -pre.release and an
+// optional +build. Build metadata is cut at the first "+" and the pre-release at the first "-", because pre-release
 // identifiers may contain hyphens themselves (1.0.0-rc-1).
 function parseSemver(raw: string): Semver {
   const plus = raw.indexOf("+");
@@ -52,7 +52,10 @@ const semverOf = (version: Version): Semver => parseSemver(version.value);
 // Semver precedence: core numbers in turn, then a pre-release before its release, then pre-release
 // identifiers in turn, and with an equal prefix the shorter list first.
 function compareSemver(a: Semver, b: Semver): number {
-  const core = compareNumbers(a.core[0], b.core[0]) || compareNumbers(a.core[1], b.core[1]) || compareNumbers(a.core[2], b.core[2]);
+  const core =
+    compareNumbers(a.core[0], b.core[0]) ||
+    compareNumbers(a.core[1], b.core[1]) ||
+    compareNumbers(a.core[2], b.core[2]);
   if (core !== 0) return core;
   if (a.preRelease.length === 0 || b.preRelease.length === 0) return b.preRelease.length - a.preRelease.length;
   for (let i = 0; i < Math.min(a.preRelease.length, b.preRelease.length); i++) {
@@ -76,32 +79,52 @@ function isBreakingSemver(from: Semver, to: Semver): boolean {
 // split by spaces. `^`, `~` and partial versions become plain bounds; an upper bound ends in `-0`, so it also keeps out
 // the next version's prereleases. Anything else is not read.
 type Comparator = { readonly op: "<" | "<=" | ">" | ">=" | "="; readonly version: Semver };
-const PARTIAL = /^(\^|~>?|[<>]=?|=)?v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?(?:-([\dA-Za-z.-]+))?(?:\+[\dA-Za-z.-]+)?$/;
+const PARTIAL =
+  /^(\^|~>?|[<>]=?|=)?v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?(?:-([\dA-Za-z.-]+))?(?:\+[\dA-Za-z.-]+)?$/;
 const NOTHING: Comparator = { op: "<", version: { core: ["0", "0", "0"], preRelease: ["0"] } };
 
-const at = (major: number, minor: number, patch: number, preRelease: readonly string[] = []): Semver => ({ core: [String(major), String(minor), String(patch)], preRelease });
+const at = (major: number, minor: number, patch: number, preRelease: readonly string[] = []): Semver => ({
+  core: [String(major), String(minor), String(patch)],
+  preRelease,
+});
 
-// One comparator, or one end of a hyphen range ("from" or "to"), as plain bounds; undefined when it is not one npm writes.
+// One comparator, or one end of a hyphen range ("from" or "to"), as plain bounds; undefined when it is not one npm
+// writes.
 function boundsOf(text: string, end?: "from" | "to"): Comparator[] | undefined {
   const match = PARTIAL.exec(text);
   if (!match || (end && match[1])) return undefined;
   const [, op = end === "to" ? "<=" : end === "from" ? ">=" : "=", ...rest] = match;
-  const [M, m, p] = rest.slice(0, 3).map((part) => (part === undefined || /^[xX*]$/.test(part) ? undefined : Number(part)));
+  const [M, m, p] = rest
+    .slice(0, 3)
+    .map((part) => (part === undefined || /^[xX*]$/.test(part) ? undefined : Number(part)));
   const pre = rest[3]?.split(".") ?? [];
-  const numbers = [...rest.slice(0, 3), ...pre].filter((part): part is string => part !== undefined && DIGITS.test(part));
-  const wildcardFirst = (m === undefined && p !== undefined) || (M === undefined && m !== undefined); // x.1 is not npm's
-  if (wildcardFirst || (pre.length > 0 && p === undefined) || !pre.every((id) => IDENTIFIER.test(id)) || !numbers.every((n) => NO_LEADING_ZERO.test(n))) return undefined;
+  const numbers = [...rest.slice(0, 3), ...pre].filter(
+    (part): part is string => part !== undefined && DIGITS.test(part),
+  );
+  // x.1 is not npm's
+  const wildcardFirst = (m === undefined && p !== undefined) || (M === undefined && m !== undefined);
+  const badPre = (pre.length > 0 && p === undefined) || !pre.every((id) => IDENTIFIER.test(id));
+  if (wildcardFirst || badPre || !numbers.every((n) => NO_LEADING_ZERO.test(n))) return undefined;
   if (M === undefined) return op === "<" || op === ">" ? [NOTHING] : [];
   const low = at(M, m ?? 0, p ?? 0, pre);
-  const below = m === undefined ? at(M + 1, 0, 0, ["0"]) : p === undefined ? at(M, m + 1, 0, ["0"]) : undefined; // the end of a partial version
+  // the end of a partial version
+  const below = m === undefined ? at(M + 1, 0, 0, ["0"]) : p === undefined ? at(M, m + 1, 0, ["0"]) : undefined;
   switch (op) {
     case "=":
       return below ? [{ op: ">=", version: low }, { op: "<", version: below }] : [{ op: "=", version: low }];
     case "~":
     case "~>":
-      return [{ op: ">=", version: low }, { op: "<", version: m === undefined ? at(M + 1, 0, 0, ["0"]) : at(M, m + 1, 0, ["0"]) }];
+      return [
+        { op: ">=", version: low },
+        { op: "<", version: m === undefined ? at(M + 1, 0, 0, ["0"]) : at(M, m + 1, 0, ["0"]) },
+      ];
     case "^": {
-      const top = M > 0 || m === undefined ? at(M + 1, 0, 0, ["0"]) : m > 0 || p === undefined ? at(0, m + 1, 0, ["0"]) : at(0, 0, p + 1, ["0"]);
+      const top =
+        M > 0 || m === undefined
+          ? at(M + 1, 0, 0, ["0"])
+          : m > 0 || p === undefined
+            ? at(0, m + 1, 0, ["0"])
+            : at(0, 0, p + 1, ["0"]);
       return [{ op: ">=", version: low }, { op: "<", version: top }];
     }
     case ">":
@@ -130,18 +153,25 @@ function setsOf(range: string): Comparator[][] | undefined {
   });
   if (!sets.every((set) => set !== undefined)) return undefined;
   // As npm reads it: a set that holds every release makes the whole range that set, prereleases left out.
-  return sets.some((set) => set.every(({ op, version }) => op === ">=" && version.core.join(".") === "0.0.0" && version.preRelease.length === 0)) ? [[]] : sets;
+  const isAnything = ({ op, version }: Comparator) =>
+    op === ">=" && version.core.join(".") === "0.0.0" && version.preRelease.length === 0;
+  const everything = (set: readonly Comparator[]) => set.every(isAnything);
+  return sets.some(everything) ? [[]] : sets;
 }
 
 const passes = (version: Semver, { op, version: bound }: Comparator): boolean => {
   const order = compareSemver(version, bound);
-  return op === "<" ? order < 0 : op === "<=" ? order <= 0 : op === ">" ? order > 0 : op === ">=" ? order >= 0 : order === 0;
+  if (op === "<") return order < 0;
+  if (op === "<=") return order <= 0;
+  if (op === ">") return order > 0;
+  return op === ">=" ? order >= 0 : order === 0;
 };
 
 // A prerelease passes only a set that names a prerelease of the same major, minor and patch.
 const inSet = (version: Semver, set: readonly Comparator[]): boolean =>
   set.every((comparator) => passes(version, comparator)) &&
-  (version.preRelease.length === 0 || set.some(({ version: bound }) => bound.preRelease.length > 0 && bound.core.join(".") === version.core.join(".")));
+  (version.preRelease.length === 0 ||
+    set.some(({ version: bound }) => bound.preRelease.length > 0 && bound.core.join(".") === version.core.join(".")));
 
 // The planner asks about the same few ranges for every release of a package, so each is read once.
 const MAX_PARSED_RANGES = 10_000;

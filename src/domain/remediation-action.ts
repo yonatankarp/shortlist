@@ -24,6 +24,12 @@ export type RemediationAction = {
   readonly mayNeedCodeChanges: boolean; // the target crosses what the version scheme treats as compatible
 };
 
+// Every advisory on it: those its target resolves, then those it does not.
+export const advisoriesOf = ({ advisoriesResolved, unfixed }: RemediationAction): readonly Advisory[] => [
+  ...advisoriesResolved,
+  ...unfixed,
+];
+
 export const Reason = {
   Malicious: "malicious",
   Exploited: "exploited",

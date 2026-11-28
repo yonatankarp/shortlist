@@ -11,14 +11,14 @@ export const ScanStatus = {
 } as const;
 export type ScanStatus = (typeof ScanStatus)[keyof typeof ScanStatus];
 
-// Declaration order is the order a scan runs its steps in.
+// Declaration order is the order a scan runs its steps in. Stable codes; the presenter words them.
 export const ScanStep = {
-  ReadingLockfile: "Reading package-lock.json",
-  LookingUpAdvisories: "Looking up advisories",
-  CheckingExploited: "Checking known exploited",
-  FindingUpdates: "Finding the right updates",
-  Ranking: "Ranking",
-  WritingSummary: "Writing the summary",
+  ReadingLockfile: "reading-lockfile",
+  LookingUpAdvisories: "looking-up-advisories",
+  CheckingExploited: "checking-exploited",
+  FindingUpdates: "finding-updates",
+  Ranking: "ranking",
+  WritingSummary: "writing-summary",
 } as const;
 export type ScanStep = (typeof ScanStep)[keyof typeof ScanStep];
 export const STEPS: readonly ScanStep[] = Object.freeze(Object.values(ScanStep));
@@ -55,11 +55,15 @@ export class Scan {
   }
 
   static create(id: ScanId, repo: RepoRef): Scan {
-    return new Scan({ id, repo, status: ScanStatus.Queued, stepIndex: undefined, reason: undefined, report: undefined, summary: undefined });
-  }
-
-  get step(): ScanStep | undefined {
-    return this.stepIndex === undefined ? undefined : STEPS[this.stepIndex];
+    return new Scan({
+      id,
+      repo,
+      status: ScanStatus.Queued,
+      stepIndex: undefined,
+      reason: undefined,
+      report: undefined,
+      summary: undefined,
+    });
   }
 
   get ended(): boolean {

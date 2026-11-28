@@ -25,6 +25,7 @@ export function severityRank(severity: Severity): number {
 // "severity not rated" means no rating at the top.
 export function mostSevere(severities: readonly Severity[]): Severity {
   const isWorse = (severity: Severity, worst: Severity) =>
-    severityRank(severity) > severityRank(worst) || (severityRank(severity) === severityRank(worst) && worst === Severity.Unrated);
+    severityRank(severity) > severityRank(worst) ||
+    (severityRank(severity) === severityRank(worst) && worst === Severity.Unrated);
   return severities.reduce((worst, severity) => (isWorse(severity, worst) ? severity : worst));
 }

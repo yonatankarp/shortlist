@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
-import { finding, fixedIn, malicious, v } from "../../test/domain-support.ts";
+import { distinctAdvisories, finding, fixedIn, malicious, v } from "../../test/domain-support.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
 import { prioritize } from "./prioritize.ts";
 import { Reason, reasonOf } from "./remediation-action.ts";
@@ -45,7 +45,7 @@ describe("Requirement: Findings become actions", () => {
       finding({ name: "c", id: "GHSA-shared" }),
       finding({ name: "c", id: "GHSA-6" }),
     ]);
-    assert.equal(report.advisoryCount, 7);
+    assert.equal(distinctAdvisories(report), 7);
     assert.equal(report.actions.length, 3);
   });
 
@@ -72,7 +72,7 @@ describe("Requirement: Findings become actions", () => {
     const skipped = [skip(SkippedKind.Git, "left-pad")];
     const report = prioritize([finding({ name: "a", id: "A" }), finding({ name: "b", id: "A" })], 120, skipped, npmVersionScheme);
     assert.equal(report.packagesChecked, 120);
-    assert.equal(report.advisoryCount, 1);
+    assert.equal(distinctAdvisories(report), 1);
     assert.deepEqual(report.skipped, skipped);
   });
 });
@@ -262,7 +262,7 @@ describe("Requirement: Fix first holds only the urgent fixes", () => {
     assert.equal(action?.malicious, true);
     assert.equal(action?.to?.value, "4.4.3");
     assert.deepEqual(action?.advisoriesResolved.map(({ id }) => id), ["MAL-2025-46974", "GHSA-4x49-vf9v-38px"]);
-    assert.equal(report.advisoryCount, 2);
+    assert.equal(distinctAdvisories(report), 2);
   });
 
   test("a malicious package with no clean version has no target", () => {
