@@ -23,6 +23,7 @@ export class ScanService {
 
   constructor(options: ScanServiceOptions) {
     this.#options = options;
+    Object.freeze(this);
   }
 
   start(repo: RepoRef): QueuedScan {

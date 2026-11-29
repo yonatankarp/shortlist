@@ -1,36 +1,17 @@
 // The ports the use cases need, one per external capability. Adapters implement them; tests fake them.
-import type { Advisory, AffectedRange, Dependency } from "../domain/finding.ts";
+import type { AdvisoryMatch, Dependency } from "../domain/finding.ts";
 import type { Releases } from "../domain/change.ts";
+import type { LockfileContents } from "../domain/lockfile.ts";
 import type { RepoRef } from "../domain/repo-ref.ts";
 import type { AnyScan } from "../domain/scan.ts";
 import type { ScanId } from "../domain/scan-id.ts";
 import type { ScanReport } from "../domain/scan-report.ts";
-import type { Skipped, SkippedKind } from "../domain/skipped.ts";
-
-// One Dependency per installed name and version, already merged over the lockfile's listings.
-export type LockfileContents = {
-  readonly dependencies: readonly Dependency[];
-  readonly skipped: readonly Skipped[]; // entries not checked
-};
+import type { SkippedAdvisory } from "../domain/skipped.ts";
 
 // Reads the repository's lockfile from its default branch. Throws ScanFailure for every case the customer can act on.
 export interface LockfileSource {
   read(repo: RepoRef): Promise<LockfileContents>;
 }
-
-// An advisory as the source has it, with its ranges for one package. Exploited is left to the catalog.
-export type AdvisoryMatch = Omit<Advisory, "exploited"> & { readonly ranges: readonly AffectedRange[] };
-
-// An advisory, or a range of one, the source could not use. One with a range not read may still be among the
-// advisories.
-export type SkippedAdvisory = {
-  readonly id: string;
-  readonly kind:
-    | typeof SkippedKind.NotFound
-    | typeof SkippedKind.Withdrawn
-    | typeof SkippedKind.NoReadableRange
-    | typeof SkippedKind.RangeNotRead;
-};
 
 export type DependencyAdvisories = {
   readonly dependency: Dependency;
@@ -48,8 +29,9 @@ export interface ExploitedCatalog {
   load(): Promise<ReadonlySet<string>>;
 }
 
-// What the npm registry lists for each name: the changes need the versions the lockfile does not hold. Never rejects:
-// a name it could not read is left out, and the actions that needed it fall back to their own updates.
+// What the package registry lists for each name: the changes need the versions the lockfile does not hold. A name it
+// could not read is left out, and the actions that needed it fall back to their own updates. The runner does not rely
+// on it never rejecting: the registry never fails a scan.
 export interface PackageRegistry {
   releases(names: readonly string[]): Promise<Releases>;
 }
