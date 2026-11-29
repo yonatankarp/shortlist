@@ -4,7 +4,7 @@ import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { finding } from "../../test/domain-support.ts";
 import { prioritize } from "./prioritize.ts";
 import { RepoRef } from "./repo-ref.ts";
-import { NotStarted, type QueuedScan, RunningScan, Scan, ScanKind, ScanStep, STEPS } from "./scan.ts";
+import { NotStarted, type OpenScan, type QueuedScan, RunningScan, Scan, ScanKind, ScanStep, STEPS } from "./scan.ts";
 import { ScanId } from "./scan-id.ts";
 import { Verdict } from "./scan-report.ts";
 import { Severity } from "./severity.ts";
@@ -40,6 +40,9 @@ function assertRejected(scan: RunningScan, transition: (scan: RunningScan) => un
 function illegalTransitions(queued: QueuedScan, running: RunningScan): void {
   const completed = running.complete(REPORT, SUMMARY);
   const failed = running.fail("GitHub is unreachable");
+  const open: OpenScan[] = [queued, running];
+  // @ts-expect-error an ended scan is not open
+  open.push(completed);
   // @ts-expect-error a running scan cannot start again
   running.start();
   // @ts-expect-error a queued scan has not started, so cannot advance
@@ -64,13 +67,13 @@ function illegalConstruction(running: RunningScan): void {
   // @ts-expect-error a status has no factory of its own
   RunningScan.of(running, 99);
   // @ts-expect-error a status cannot be built with new
-  new RunningScan(running, ScanStep.Ranking);
+  new RunningScan(Symbol("Scan"), running, ScanStep.Ranking);
   // @ts-expect-error an object that only looks like a scan is not one
   const lookalike: QueuedScan = { kind: ScanKind.Queued, id: FIRST_ID, repo: EXPRESS, ended: false, start: () => running, fail: () => running.fail("no") };
   class Outside extends Scan<typeof ScanKind.Queued> {
     constructor() {
       // @ts-expect-error Scan cannot be extended outside scan.ts
-      super(ScanKind.Queued, running);
+      super(Symbol("Scan"), ScanKind.Queued, running);
     }
     get ended(): false {
       return false;
