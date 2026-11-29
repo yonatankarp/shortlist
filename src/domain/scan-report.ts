@@ -51,19 +51,17 @@ function criticalWaitingIn(canWait: readonly RemediationAction[], verdict: Verdi
   return new Set(critical.map(({ id }) => id)).size;
 }
 
-// What a completed scan tells the customer. Each list is in rank order. ScanReport.of is the one place
-// report data is frozen: the report, copies of its lists and the actions in them, shallowly, because a
-// report is shared between Scan versions and handed whole to adapters.
+// What a completed scan tells the customer. Each list is in rank order. It stores only what it is made from, and
+// works out its verdict, the critical advisories waiting and every action when they are read. ScanReport.of
+// freezes the report, copies of its lists and the actions in them, shallowly, because a report is shared between
+// Scan versions and handed whole to adapters.
 export class ScanReport {
-  readonly verdict: Verdict;
-  readonly criticalWaiting: number; // distinct critical advisories in Can wait; 0 when the verdict is critical
   readonly fixFirst: readonly RemediationAction[];
   readonly canWait: readonly RemediationAction[];
   readonly changes: readonly AnyChange[];
   readonly canWaitChanges: readonly AnyChange[];
   readonly packagesChecked: number;
   readonly skipped: readonly Skipped[];
-  readonly actions: readonly RemediationAction[]; // Fix first, then Can wait
 
   private constructor(report: ScanReportOf) {
     this.fixFirst = report.fixFirst;
@@ -72,9 +70,20 @@ export class ScanReport {
     this.canWaitChanges = report.canWaitChanges;
     this.packagesChecked = report.packagesChecked;
     this.skipped = report.skipped;
-    this.actions = Object.freeze([...report.fixFirst, ...report.canWait]);
-    this.verdict = verdictOf({ actions: this.actions, fixFirst: this.fixFirst });
-    this.criticalWaiting = criticalWaitingIn(this.canWait, this.verdict);
+  }
+
+  get verdict(): Verdict {
+    return verdictOf({ actions: this.actions, fixFirst: this.fixFirst });
+  }
+
+  // Distinct critical advisories in Can wait; 0 when the verdict is critical.
+  get criticalWaiting(): number {
+    return criticalWaitingIn(this.canWait, this.verdict);
+  }
+
+  // Fix first, then Can wait, frozen like the lists it joins.
+  get actions(): readonly RemediationAction[] {
+    return Object.freeze([...this.fixFirst, ...this.canWait]);
   }
 
   static of(report: ScanReportOf): ScanReport {
