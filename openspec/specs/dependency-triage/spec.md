@@ -22,7 +22,7 @@ For a public GitHub repository, answer one question: which npm dependency update
 - **THEN** the answer is 400, and the message does not repeat any part of the URL
 
 ### Requirement: A scan's progress is shown in named steps
-`GET /api/scans/:id` SHALL return the scan's status: queued, running, completed or failed. A running scan SHALL also return its step: "Reading package-lock.json", "Looking up advisories", "Checking known exploited", "Finding the right updates", "Ranking" or "Writing the summary". A failed scan SHALL return a reason the customer can act on, naming OSV.dev or the KEV catalog when that source cannot be reached, times out, or refuses (a 429 included).
+`GET /api/scans/:id` SHALL return the scan's status: queued, running, completed or failed. A running scan SHALL also return its step, each step a stable code with its words: "Reading package-lock.json", "Looking up advisories", "Checking known exploited", "Finding the right updates", "Ranking" or "Writing the summary". The scan SHALL also say whether it has ended. A failed scan SHALL return a reason the customer can act on, naming OSV.dev or the KEV catalog when that source cannot be reached, times out, or refuses (a 429 included).
 
 #### Scenario: Running
 - **WHEN** a scan is looking up advisories
@@ -152,33 +152,33 @@ An advisory SHALL be exploited when one of its CVE aliases is in the CISA KEV ca
 - **THEN** its Finding is exploited
 
 ### Requirement: Findings become actions
-Findings SHALL be grouped into one Action per installed package version. Its target SHALL be the lowest fixed version above the installed one that none of its fixable advisories affects. Advisories the target does not fix SHALL be listed as "no fix yet", never hidden. A malicious package with no clean version SHALL get the action "remove X". Every malicious action SHALL warn that its install scripts may already have run, and that secrets on those machines should be rotated.
+Findings SHALL be grouped into one Action per installed package version. Its target SHALL be the lowest fixed version above the installed one that none of its fixable advisories affects. A change's Details SHALL list each package it fixes with its advisories, those the target does not fix marked "no fix yet", never hidden. A malicious package with no clean version SHALL be removed: its change is "Remove X <installed>". Every change that fixes a malicious package SHALL warn that its install scripts may already have run, and that secrets on those machines should be rotated.
 
 #### Scenario: One update fixes several issues
-- **WHEN** `lodash@4.17.15` has two advisories, fixed in 4.17.19 and 4.17.21
-- **THEN** there is one action "Update lodash 4.17.15 → 4.17.21" that fixes both
+- **WHEN** direct `lodash@4.17.15` has two advisories, fixed in 4.17.19 and 4.17.21
+- **THEN** there is one change "Update lodash to 4.17.21", whose Details list lodash 4.17.15 → 4.17.21 with both advisories
 
 #### Scenario: No fix
 - **WHEN** an advisory affects every version of a non-malicious package
-- **THEN** the action has no target and lists that advisory as "no fix yet"
+- **THEN** the package has no target, and its change's Details list that advisory as "no fix yet"
 
-### Requirement: Each action's title names its installed version
-Each action's title SHALL name the installed version it acts on: "Update X <installed> → <target>", "Remove X <installed>" for a malicious package with no clean version, or "Replace X <installed> or wait for a fix" when there is no fixed version.
+### Requirement: Each installed copy is listed apart
+A change's Details SHALL name each package it fixes with its installed version and its target, so that two installed versions of one package are listed apart, each with how it came in.
 
 #### Scenario: Two installed copies, one target
 - **WHEN** `minimist@0.0.8` and `minimist@0.0.10` are both installed and both are fixed in 0.2.4
-- **THEN** there are two actions, "Update minimist 0.0.8 → 0.2.4" and "Update minimist 0.0.10 → 0.2.4", each with its own path
+- **THEN** the changes' Details list "minimist 0.0.8 → 0.2.4" and "minimist 0.0.10 → 0.2.4", each with its own path
 
 ### Requirement: Updates that may need code changes are marked
-An update whose target crosses a major version, or a minor version below 1.0.0, or any update from a 0.0.x version, SHALL be marked "may need code changes", as npm's caret ranges read them: `^0.0.8` allows only 0.0.8, so 0.0.8 → 0.0.10 is breaking.
+An update whose target crosses a major version, or a minor version below 1.0.0, or any update from a 0.0.x version, SHALL be breaking, as npm's caret ranges read them: `^0.0.8` allows only 0.0.8, so 0.0.8 → 0.0.10 is breaking. A change that makes a breaking update SHALL be marked "May need code changes".
 
 #### Scenario: Major update
-- **WHEN** the only clean version above `minimist@0.0.8` is `1.2.6`
-- **THEN** the action "Update minimist 0.0.8 → 1.2.6" is marked "may need code changes"
+- **WHEN** the only clean version above direct `minimist@0.0.8` is `1.2.6`
+- **THEN** the change "Update minimist to 1.2.6" is marked "May need code changes"
 
 #### Scenario: Compatible update
-- **WHEN** an action updates `lodash` from 4.17.15 to 4.17.21
-- **THEN** it is not marked
+- **WHEN** a change updates direct `lodash` from 4.17.15 to 4.17.21
+- **THEN** it is not marked: it is a "Drop-in"
 
 ### Requirement: Actions are ranked by the risk they remove
 Actions SHALL be ordered by the first rule that tells them apart:
@@ -215,40 +215,36 @@ An action SHALL be in "Fix first" when it is malicious, or exploited, or runtime
 - **WHEN** a development-only package is malicious, or has an exploited advisory of low severity
 - **THEN** its action is in "Fix first"
 
-### Requirement: Each action gives one reason
-Each action SHALL give exactly one reason, the first that applies of:
-1. "Malicious package";
-2. "Exploited in the wild";
-3. "Only used in development";
-4. "<Severity> in runtime code", for example "Critical in runtime code" or "Moderate in runtime code", and "Unrated severity in runtime code" for an advisory with no rating.
+### Requirement: Each change gives one reason
+Each action SHALL have exactly one reason, the first that applies of: malicious, exploited, development only, or its severity. A change SHALL give the reason of its highest-ranked action, shown in its row's short form.
 
 #### Scenario: Exploited and critical
 - **WHEN** an action is exploited and critical
-- **THEN** its reason is "Exploited in the wild"
+- **THEN** its reason is exploited, and its change's row says "Exploited"
 
 #### Scenario: Moderate waits with its reason
 - **WHEN** a "Can wait" action is runtime and moderate
-- **THEN** its reason is "Moderate in runtime code"
+- **THEN** its reason is its severity, and its can-wait change's row says "Moderate"
 
 ### Requirement: An indirect package shows how it got in
-An action for a package that is not direct SHALL show its Path: the shortest chain of package names from a direct dependency to it over all its lockfile keys. On a tie in length, the chain first by name order SHALL be shown. It SHALL also say through how many other direct dependencies it comes in: those reaching any of its keys, each counted once, less one.
+A package that is not direct SHALL have a Path: the shortest chain of package names from a direct dependency to it over all its lockfile keys. On a tie in length, the chain first by name order SHALL be its Path. It SHALL also count through how many other direct dependencies it comes in: those reaching any of its keys, each counted once, less one. A change's Details SHALL show how each package it fixes came in: "via" the first way the change covers and how many other ways it covers, or, when the change covers none, its Path and its other ways; and "direct dependency" for a direct package.
 
 #### Scenario: Two levels deep, three ways in
 - **WHEN** the root depends on `express`, `body-parser` comes in through `express`, `qs` through `body-parser`, and `qs` also comes in through the direct dependencies `superagent` and `request`
-- **THEN** the action for `qs` shows "express → body-parser → qs, and 2 other ways"
+- **THEN** the Path of `qs` is "express → body-parser → qs" with 2 other ways, and a change that covers none of its ways shows "via express → body-parser → qs, and 2 other ways"
 
 #### Scenario: Listed at two lockfile keys
 - **WHEN** `qs@6.5.2` is installed at `node_modules/a/node_modules/b/node_modules/qs` and at `node_modules/c/node_modules/qs`
-- **THEN** its one action shows the shorter path "c → qs, and 1 other way"
+- **THEN** its one action has the shorter Path "c → qs" and 1 other way
 
 #### Scenario: Direct dependency
 - **WHEN** the package is direct
-- **THEN** no path is shown
+- **THEN** it has no Path, and a change's Details show it as "direct dependency"
 
 ### Requirement: The verdict level
 A completed scan SHALL have a verdict level:
 - clean when there are no findings;
-- "nothing urgent" when "Fix first" is empty;
+- "nothing urgent" (`nothing-urgent` in the API) when "Fix first" is empty;
 - critical when any "Fix first" action is malicious, exploited or critical;
 - high otherwise.
 
@@ -263,14 +259,14 @@ When the level is not critical, the verdict SHALL count the distinct critical ad
 - **THEN** the verdict does not count them
 
 ### Requirement: The headline
-The verdict SHALL have a headline that says what to do: "Remove <R> malicious packages, then make <U> updates", where R counts the malicious Fix first actions and U the urgent moves that remove none, leaving out a part whose count is 0; "Nothing urgent: <C> updates can wait" when "Fix first" is empty, C counting the can-wait moves; "No known issues in <P> packages checked" without findings. Each count SHALL take the singular at 1. The scan SHALL make no claim about what `npm audit` would report.
+The verdict SHALL have a headline that says what to do: "Remove <R> malicious packages, then make <U> updates", where R counts the malicious Fix first actions and U the urgent changes that remove none, leaving out a part whose count is 0; "Nothing urgent: <C> updates can wait" when "Fix first" is empty, C counting the can-wait changes; "No known issues in <P> packages checked" without findings. Each count SHALL take the singular at 1. The scan SHALL make no claim about what `npm audit` would report.
 
 #### Scenario: Headline
-- **WHEN** the urgent moves are one refresh holding a malicious package and 12 updates
+- **WHEN** the urgent changes are one refresh holding a malicious package and 12 updates
 - **THEN** the headline reads "Remove 1 malicious package, then make 12 updates"
 
 #### Scenario: One update
-- **WHEN** the only urgent move is one update
+- **WHEN** the only urgent change is one update
 - **THEN** the headline reads "Make 1 update"
 
 #### Scenario: Nothing urgent
@@ -282,7 +278,7 @@ The verdict SHALL have a headline that says what to do: "Remove <R> malicious pa
 - **THEN** the level is clean and the headline reads "No known issues in 120 packages checked"
 
 ### Requirement: The plan
-A completed scan SHALL have a short plan of 1 to 5 lines built from the report and its moves alone, the domain supplying the facts and the presenter the words. Each line SHALL be left out when it does not apply: "Today" (Do now moves that remove a malicious package, with the advice to rotate CI secrets, or fix an exploited one; else the first move), "Quick wins" (the refresh and the drop-ins), "Needs work" (across a major), "Blocked" (no fix, overrides), the risk theme.
+A completed scan SHALL have a short plan of 1 to 5 lines built from the report and its changes alone, the domain supplying the facts and the presenter the words. Each line SHALL be left out when it does not apply: "Today" (Do now changes that remove a malicious package, with the advice to rotate CI secrets, or fix an exploited one; else the first change), "Quick wins" (the refresh and the drop-ins), "Needs work" (across a major), "Blocked" (no fix, overrides), the risk theme.
 
 #### Scenario: A real app's plan
 - **WHEN** a refresh removes malicious `fsevents` and fixes two more, one update drops in, two cross a major version, `swig` has no fix and `nconf` needs an override, and most urgent advisories freeze or crash the server
@@ -304,7 +300,7 @@ The plan's last line SHALL name the commonest theme among the urgent advisories'
 - **THEN** the line names the outage theme and adds that one lets attackers run code
 
 ### Requirement: A model may reword the plan
-When a language model is configured, it SHALL be given only the plan's facts and asked for one short plain line per line of the plan. Its lines SHALL be kept only when they pass the checks below; otherwise, and whenever the model fails, the plan SHALL be in its own words. The scan SHALL record which it is, the page SHALL mark the model's lines "AI-written", and the plan SHALL never change the moves, ranking, split or verdict.
+When a language model is configured, it SHALL be given only the plan's facts and asked for one short plain line per line of the plan. Its lines SHALL be kept only when they pass the checks below; otherwise, and whenever the model fails, the plan SHALL be in its own words. The scan SHALL record which it is, the page SHALL mark the model's lines "AI-written", and the plan SHALL never alter the changes, ranking, split or verdict.
 
 #### Scenario: No model configured
 - **WHEN** `LLM_MODEL` is not set
@@ -333,14 +329,14 @@ The model's lines SHALL be refused when they are not one per line of the plan, o
 - **THEN** the plan is in its own words
 
 ### Requirement: The model's plan is grounded
-The model's lines SHALL be kept only when each version-like token in them is an installed or target version of a move or action, compared whole; each advisory id (a hyphenated token that starts in capitals or holds a digit, such as `CVE-2020-8203`) is an id or CVE alias of an action, in any case; and each package-like name (a scoped name, or a lowercase hyphenated word other than a few English ones such as "drop-in") is the name of a move or action.
+The model's lines SHALL be kept only when each version-like token in them is an installed or target version of a change or action, compared whole; each advisory id (a hyphenated token that starts in capitals or holds a digit, such as `CVE-2020-8203`) is an id or CVE alias of an action, in any case; and each package-like name (a scoped name, or a lowercase hyphenated word other than a few English ones such as "drop-in") is the name of a change or action.
 
 #### Scenario: Ungrounded answer
-- **WHEN** a line names version `9.9.9`, which no move or action has
+- **WHEN** a line names version `9.9.9`, which no change or action has
 - **THEN** the plan is in its own words and a warning is logged
 
-#### Scenario: A package no move has
-- **WHEN** a line names `npm-registry-fetch` or `@socket.io/component-emitter`, and no move or action has that name
+#### Scenario: A package no change has
+- **WHEN** a line names `npm-registry-fetch` or `@socket.io/component-emitter`, and no change or action has that name
 - **THEN** the plan is in its own words
 
 #### Scenario: Near-miss version or id
@@ -348,7 +344,7 @@ The model's lines SHALL be kept only when each version-like token in them is an 
 - **THEN** the plan is in its own words
 
 ### Requirement: The start page
-The start page at `/` SHALL take a repository URL and go to `/scans/<id>`. It SHALL show a one-line field with a Scan button and, below it, what the review holds: Start here, Do now, and everything else folded. A refused URL SHALL be answered on the start page with the server's message. The start page SHALL link to no example repositories; those are in the README.
+The start page at `/` SHALL take a repository URL and go to `/scans/<id>`. It SHALL show a one-line field with a Scan button and, below it, an example review for OWASP/NodeGoat that builds itself once and rests on its final frame. A refused URL SHALL be answered on the start page with the server's message. The start page SHALL link to no example repositories; those are in the README.
 
 #### Scenario: Scan started
 - **WHEN** a repository URL is submitted and the server accepts it
@@ -362,19 +358,28 @@ The start page at `/` SHALL take a repository URL and go to `/scans/<id>`. It SH
 - **WHEN** the browser goes back to the start page and forward again
 - **THEN** each address shows its own screen, and the scan's stream is followed again
 
+#### Scenario: Example review
+- **WHEN** the start page opens
+- **THEN** it shows a small copy of the review screen for OWASP/NodeGoat: the headline "Remove 1 malicious package, then make 19 updates", the proportion bar, Start here, Do now and the folded rows
+- **AND** screen readers hear only "Example result for OWASP/NodeGoat: remove 1 malicious package, then make 19 updates.", and nothing in the example takes focus
+
+#### Scenario: Example review under reduced motion
+- **WHEN** the start page opens and the browser asks for reduced motion
+- **THEN** the example review shows its final frame from the start
+
 ### Requirement: The review page
 A completed scan at `/scans/<id>` SHALL show a slim bar with "New scan", a band and a work area. The band SHALL hold the repository, the headline, the critical-waiting note when there is one, the context line, a "Plan" disclosure whose lines show only once opened, and the proportion bar. Before any click the page SHALL show only the band, Start here, Do now and the folded rows, within a 1280 × 900 window.
 
 #### Scenario: Completed review
-- **WHEN** a completed scan with two "Fix first" actions, each its own move, and one "Can wait" action is shown
-- **THEN** the band shows the headline, the context line, and the legend "2 urgent updates" and "1 can wait", with no skipped item, Start here and Do now are shown, and no plan line, advisory or can-wait move is shown until opened
+- **WHEN** a completed scan with two "Fix first" actions, each its own change, and one "Can wait" action is shown
+- **THEN** the band shows the headline, the context line, and the legend "2 urgent updates" and "1 can wait", with no skipped item, Start here and Do now are shown, and no plan line, advisory or can-wait change is shown until opened
 
 #### Scenario: Plan behind a disclosure
 - **WHEN** "Plan" is opened, and opened again
 - **THEN** the plan's lines are shown as a list, then hidden
 
 ### Requirement: The proportion bar
-Under the headline, the band SHALL show one thin full-width bar of updates, split into remove moves (in a darker malicious tone), urgent updates (Do now and This week), can-wait updates and skipped items, each part sized by its count, and under it a legend of the counts. A part with a count of 0 SHALL be left out, with its legend item; any other part SHALL stay at least 4px wide. The bar SHALL be an image named by its counts. A clean scan SHALL show no bar.
+Under the headline, the band SHALL show one thin full-width bar of updates, split into remove changes (in a darker malicious tone), urgent updates (Do now and This week), can-wait updates and skipped items, each part sized by its count, and under it a legend of the counts. A part with a count of 0 SHALL be left out, with its legend item; any other part SHALL stay at least 4px wide. The bar SHALL be an image named by its counts. A clean scan SHALL show no bar.
 
 #### Scenario: Segments sized by count
 - **WHEN** a completed scan has three urgent updates, one can-wait update and one skipped item
@@ -393,49 +398,49 @@ Under the headline, the band SHALL show one thin full-width bar of updates, spli
 - **THEN** the band shows no bar and no legend
 
 ### Requirement: The context line
-Under the headline, the band SHALL show one quiet line from the presenter: "<P> vulnerable packages · <D> of the updates are drop-in", for the Fix first packages and their moves, or, when nothing is urgent, for the Can wait ones. The drop-in part SHALL be left out when D is 0, read "the update is drop-in" when there is one update, and take the singular at 1. A clean scan SHALL have no line.
+Under the headline, the band SHALL show one quiet line from the presenter: "<P> vulnerable packages · <D> of the updates are drop-in", for the Fix first packages and their changes, or, when nothing is urgent, for the Can wait ones. The drop-in part SHALL be left out when D is 0, read "the update is drop-in" when there is one update, and take the singular at 1. A clean scan SHALL have no line.
 
 #### Scenario: Packages and drop-ins
-- **WHEN** four packages are urgent and two of their four moves are drop-ins
+- **WHEN** four packages are urgent and two of their four changes are drop-ins
 - **THEN** the line reads "4 vulnerable packages · 2 of the updates are drop-in"
 
 ### Requirement: Can wait counts updates too
-Can wait actions SHALL be grouped into moves by the same rules as Fix first, in their own group, Can wait, and never merged with an urgent move. The "<N> can wait" row SHALL count those moves and list them.
+Can wait actions SHALL be grouped into changes by the same rules as Fix first, in their own group, Can wait, and never merged with an urgent change. The "<N> can wait" row SHALL count those changes and list them.
 
 #### Scenario: One refresh, two packages
 - **WHEN** two moderate nested packages can wait and one refresh fixes both
-- **THEN** there is one can-wait move, and the headline reads "Nothing urgent: 1 update can wait"
+- **THEN** there is one can-wait change, and the headline reads "Nothing urgent: 1 update can wait"
 
 ### Requirement: Registry lookups are bounded
-A scan SHALL ask the registry for at most 150 names: those the urgent moves need first, then those the can-wait moves need. A package whose names fall past the cap SHALL be its own move; the scan SHALL go on.
+A scan SHALL ask the registry for at most 150 names: those the urgent changes need first, then those the can-wait changes need. A package whose names fall past the cap SHALL be its own change; the scan SHALL go on.
 
 #### Scenario: Past the cap
-- **WHEN** a scan's moves need more than 150 names
-- **THEN** the registry is asked for 150, the urgent moves' names first, and the scan completes
+- **WHEN** a scan's changes need more than 150 names
+- **THEN** the registry is asked for 150, the urgent changes' names first, and the scan completes
 
 ### Requirement: A row stays on one line
-Each action and each move SHALL carry a short form of its reason, such as "Critical", "Malicious" or "Dev only", and a tone for its dot: critical for malicious and exploited, moderate for unrated, otherwise its severity. A move takes these from its highest-ranked action. On a phone, a move row SHALL show only the dot and the short difficulty, "Code changes" for "May need code changes". Screen readers SHALL always hear the long forms.
+Each change SHALL carry a short form of its reason, such as "Critical", "Malicious" or "Dev only", and a tone for its dot: critical for malicious and exploited, moderate for unrated, otherwise its severity. A change takes these from its highest-ranked action. On a phone, a change row SHALL show only the dot and the short difficulty, "Code changes" for "May need code changes". Screen readers SHALL always hear the long forms.
 
 #### Scenario: Short chip
-- **WHEN** actions are malicious, exploited, development only, or of each severity
+- **WHEN** changes' highest-ranked actions are malicious, exploited, development only, or of each severity
 - **THEN** their short reasons are "Malicious", "Exploited", "Dev only", "Critical", "High", "Moderate", "Low" and "Unrated"
 
 ### Requirement: Everything else is folded
 Under Do now, the page SHALL show up to four folded rows:
-- "<N> more to do now" for Do now moves beyond the seven listed;
+- "<N> more to do now" for Do now changes beyond the seven listed;
 - "This week · <N> update(s)", with how many may need code changes;
-- "<N> can wait" for the can-wait moves in rank order;
+- "<N> can wait" for the can-wait changes in rank order;
 - "<N> skipped" with "Why" for what was skipped, each grouped by kind with its reason.
 
 A row with nothing in it SHALL be left out. Each SHALL open its list inline, in the same one-line rows.
 
 #### Scenario: Can wait folded
 - **WHEN** "1 can wait" is opened
-- **THEN** its move is listed as a row, and its advisories show once the row is opened
+- **THEN** its change is listed as a row, and its advisories show once the row is opened
 
 #### Scenario: This week folded
 - **WHEN** "This week · 1 update" is opened
-- **THEN** its move is listed as a row with its difficulty tag
+- **THEN** its change is listed as a row with its difficulty tag
 
 #### Scenario: Skipped items explained
 - **WHEN** a completed scan skipped two git dependencies and a withdrawn advisory, and "3 skipped" is opened
@@ -500,7 +505,7 @@ For each Dependency, the lockfile adapter SHALL keep its ways in: for each direc
 - **THEN** `qs` has two ways, "express → body-parser → qs" with the ranges `^4.16.0`, `1.18.3` and `6.5.2`, and "superagent → qs", and its declared ranges are `6.5.2` and `^6.5.1`
 
 ### Requirement: npm ranges are read, or are unknown
-The npm version scheme SHALL say whether a version is in an npm range: `^`, `~`, x-ranges and `*`, hyphen ranges, comparator sets and `||`. A prerelease SHALL be in a range only when a comparator of the same set names a prerelease of the same major, minor and patch. A range it cannot read SHALL be unknown, never true or false.
+The npm version scheme SHALL say whether a version is in an npm range, as npm's own `semver` package reads it with its default options: `^`, `~`, x-ranges and `*`, hyphen ranges, comparator sets and `||`. A prerelease SHALL be in a range only when a comparator of the same set names a prerelease of the same major, minor and patch. A range it cannot read SHALL be unknown, never true or false.
 
 #### Scenario: Caret below 1.0.0
 - **WHEN** `^0.2.3` and `^0.0.3` are checked
@@ -515,7 +520,7 @@ The npm version scheme SHALL say whether a version is in an npm range: `^`, `~`,
 - **THEN** the answer is unknown
 
 ### Requirement: Versions come from the npm registry
-For the moves, the scan SHALL read the public npm registry's abbreviated metadata, `https://registry.npmjs.org/<name>` with `Accept: application/vnd.npm.install-v1+json`, only for names on the ways of Fix first actions that a refresh does not fix. A scoped name SHALL keep its `@` and encode its `/` as `%2F`. Answers SHALL be cached in process for a limited time, and at most 8 requests SHALL be in flight.
+For the changes, the scan SHALL read the public npm registry's abbreviated metadata, `https://registry.npmjs.org/<name>` with `Accept: application/vnd.npm.install-v1+json`, only for names on the ways of Fix first actions that a refresh does not fix. A scoped name SHALL keep its `@` and encode its `/` as `%2F`. Answers SHALL be cached in process for a limited time, and at most 8 requests SHALL be in flight.
 
 #### Scenario: Scoped name
 - **WHEN** the releases of `@babel/traverse` are read
@@ -526,76 +531,76 @@ For the moves, the scan SHALL read the public npm registry's abbreviated metadat
 - **THEN** only one request is made
 
 ### Requirement: The registry never fails a scan
-When the registry cannot be reached, times out, refuses, or answers with something it cannot read, the scan SHALL go on. That name SHALL be logged and left out, and each Fix first action that needed it SHALL become its own move, with a note saying the registry could not be read.
+When the registry cannot be reached, times out, refuses, or answers with something it cannot read, the scan SHALL go on. That name SHALL be logged and left out, and each Fix first action that needed it SHALL become its own change, with a note saying the registry could not be read.
 
 #### Scenario: Registry unavailable
 - **WHEN** every registry request fails during a scan with an indirect critical action whose ranges do not admit its target
-- **THEN** the scan completes, and that action is its own move with the note
+- **THEN** the scan completes, and that action is its own change with the note
 
-### Requirement: Fix first actions become moves
-Each Fix first action SHALL be fixed by a move, the dependency the customer changes:
-- an action with no target is its own move, "Replace X <installed>", or "Remove X <installed>" when it is malicious;
+### Requirement: Fix first actions become changes
+Each Fix first action SHALL be fixed by a change, the dependency the customer changes:
+- an action with no target is its own change, "Replace X <installed>", or "Remove X <installed>" when it is malicious;
 - a direct action is "Update X to <target>";
-- an indirect action is in the refresh move when every range declared on an edge into it admits its target;
+- an indirect action is in the refresh change when every range declared on an edge into it admits its target;
 - any other indirect action climbs each of its ways.
 
 #### Scenario: Refresh
 - **WHEN** indirect `minimist@1.2.5` targets 1.2.6, and every range declared for it is `^1.2.5`
-- **THEN** it is in the refresh move, and no registry name is needed for it
+- **THEN** it is in the refresh change, and no registry name is needed for it
 
 ### Requirement: A way its parent's range already allows is refreshed
-A way whose last declared range admits the target SHALL be in the refresh move, even when an entry on it was skipped. When climbing, a release the walk cannot tell for SHALL be passed over for a later one that surely brings the fix; only when no release surely does and one might SHALL the way be the action's own move.
+A way whose last declared range admits the target SHALL be in the refresh change, even when an entry on it was skipped. When climbing, a release the walk cannot tell for SHALL be passed over for a later one that surely brings the fix; only when no release surely does and one might SHALL the way be the action's own change.
 
 #### Scenario: Through a tarball dependency
 - **WHEN** `minimist@1.2.0` comes in through a tarball dependency whose `meow` declares `^1.1.3`, and its target is 1.2.6
-- **THEN** that way is in the refresh move
+- **THEN** that way is in the refresh change
 
 #### Scenario: A release with a git range
 - **WHEN** mongodb 3.1.12 declares `mongodb-core` from a git URL, and 3.1.13 brings a fixed bson
-- **THEN** the move is "Update mongodb to 3.1.13"
+- **THEN** the change is "Update mongodb to 3.1.13"
 
 ### Requirement: An indirect action climbs its ways
-Each way SHALL be walked from the direct dependency's installed version over its releases, each re-resolved at the highest version every range admits, to the first that brings at least the target or no longer pulls the package in: "Update <direct> to <version>", or the refresh at the installed version. When none does, the move SHALL be "Override X to <target>, or wait for <direct> to ship a fix". A way the walk cannot tell for SHALL be the action's own move, with a note.
+Each way SHALL be walked from the direct dependency's installed version over its releases, each re-resolved at the highest version every range admits, to the first that brings at least the target or no longer pulls the package in: "Update <direct> to <version>", or the refresh at the installed version. When none does, the change SHALL be "Override X to <target>, or wait for <direct> to ship a fix". A way the walk cannot tell for SHALL be the action's own change, with a note.
 
 #### Scenario: Parent upgrade
 - **WHEN** indirect `bson@1.0.9` targets 1.1.4 through `mongodb@3.1.1 → mongodb-core → bson`, and mongodb 3.1.13 is the first release whose resolved `mongodb-core` allows bson 1.1.4
-- **THEN** the move is "Update mongodb to 3.1.13", fixing bson
+- **THEN** the change is "Update mongodb to 3.1.13", fixing bson
 
 #### Scenario: Override fallback
 - **WHEN** no release of `forever` resolves `nconf` to its target 0.11.4
-- **THEN** the move is "Override nconf to 0.11.4", noting that forever has no fix yet
+- **THEN** the change is "Override nconf to 0.11.4", noting that forever has no fix yet
 
-### Requirement: Moves merge by what they change
-Moves SHALL be merged by what they change: one refresh move, one update per direct dependency with the highest target, one override per package. A parent update of a direct dependency that has its own update SHALL fold into that move. A move SHALL list each action once, with every path it covers.
+### Requirement: Changes merge by what they touch
+Changes SHALL be merged by what they touch: one refresh change, one update per direct dependency with the highest target, one override per package. A parent update of a direct dependency that has its own update SHALL fold into that change. A change SHALL list each action once, with every path it covers.
 
 #### Scenario: Folding
 - **WHEN** direct `mongodb@2.2.36` targets 3.1.13, and indirect `bson` needs mongodb 3.1.3
-- **THEN** there is one move, "Update mongodb to 3.1.13", fixing mongodb and bson
+- **THEN** there is one change, "Update mongodb to 3.1.13", fixing mongodb and bson
 
 #### Scenario: Several ways
 - **WHEN** `minimist@0.0.10` comes in through `forever` and `nodemon`, and each needs its own parent update
-- **THEN** both moves list minimist, each with its own path
+- **THEN** both changes list minimist, each with its own path
 
-### Requirement: Each move has a difficulty
-Each move SHALL have one difficulty: "Remove" when it fixes a malicious package; "No fix yet" when it has no target; "Drop-in" for a refresh, or an update the version scheme does not mark breaking; otherwise "May need code changes".
+### Requirement: Each change has a difficulty
+Each change SHALL have one difficulty: "Remove" when it fixes a malicious package; "No fix yet" when it has no target; "Drop-in" for a refresh, or an update the version scheme does not mark breaking; otherwise "May need code changes".
 
 #### Scenario: Major parent upgrade
-- **WHEN** a move updates `nodemon` from 1.19.4 to 2.0.0
+- **WHEN** a change updates `nodemon` from 1.19.4 to 2.0.0
 - **THEN** its difficulty is "May need code changes"
 
 #### Scenario: Malicious refresh
-- **WHEN** the refresh move holds a malicious package
+- **WHEN** the refresh change holds a malicious package
 - **THEN** its difficulty is "Remove" and its title is "Remove <package> <installed>"
 
-### Requirement: Moves are grouped into Do now and This week
-A move's risk SHALL be that of its highest-ranked action. A move SHALL be in "Do now" when that action is malicious, exploited or critical, or when the move is a high "Drop-in". Every other move SHALL be in "This week". Each group SHALL keep the rank order of the moves' highest-ranked actions. "Can wait" and the skipped list SHALL stay per package.
+### Requirement: Changes are grouped into Do now and This week
+A change's risk SHALL be that of its highest-ranked action. A change SHALL be in "Do now" when that action is malicious, exploited or critical, or when the change is a high "Drop-in". Every other change SHALL be in "This week". Each group SHALL keep the rank order of the changes' highest-ranked actions. "Can wait" and the skipped list SHALL stay per package.
 
 #### Scenario: High with code changes waits a week
-- **WHEN** one high move is a drop-in and another high move may need code changes
+- **WHEN** one high change is a drop-in and another high change may need code changes
 - **THEN** the first is in "Do now" and the second in "This week"
 
 ### Requirement: Each advisory explains itself in plain words
-Each advisory SHALL keep OSV.dev's weakness ids (`database_specific.cwe_ids`). The presenter SHALL give it one fixed plain sentence for its first known id, by a priority list that puts specific weaknesses before generic ones, and none when no id is known. It SHALL be shown only in a move's Details, beside the advisory's own summary.
+Each advisory SHALL keep OSV.dev's weakness ids (`database_specific.cwe_ids`). The presenter SHALL give it one fixed plain sentence for its first known id, by a priority list that puts specific weaknesses before generic ones, and none when no id is known. It SHALL be shown only in a change's Details, beside the advisory's own summary.
 
 #### Scenario: Prototype pollution
 - **WHEN** an advisory carries `CWE-1321` and `CWE-20`
@@ -606,31 +611,31 @@ Each advisory SHALL keep OSV.dev's weakness ids (`database_specific.cwe_ids`). T
 - **THEN** it has no sentence, and Details shows its summary only
 
 ### Requirement: Start here and Do now
-The work area SHALL show "Start here" with the first urgent move:
+The work area SHALL show "Start here" with the first urgent change:
 - its difficulty as a tag, its title, and one npm instruction from the presenter;
 - "The same refresh fixes N more urgent packages", or "The same update fixes…", when it fixes more than one;
 - a "Details" disclosure;
-- for a malicious move, the warning in a red-tinted footer, shown without a click.
+- for a malicious change, the warning in a red-tinted footer, shown without a click.
 
-Beside it, "Do now · N" SHALL list the other Do now moves, at most seven, with "M drop-in" on the heading.
+Beside it, "Do now · N" SHALL list the other Do now changes, at most seven, with "M drop-in" on the heading.
 
 #### Scenario: Start here
-- **WHEN** the first move is the refresh, holding malicious `fsevents@1.2.9` and two other packages
+- **WHEN** the first change is the refresh, holding malicious `fsevents@1.2.9` and two other packages
 - **THEN** Start here shows "Remove", "Remove fsevents 1.2.9", an `npm update` instruction, "The same refresh fixes 2 more urgent packages" and the warning
 
-### Requirement: A move's row
-Each move row SHALL show a risk marker, the title, "fixes … · N issues", the difficulty tag and a chevron, and SHALL open to the move's Details.
+### Requirement: A change's row
+Each change row SHALL show a risk marker, the title, "fixes … · N issues", the difficulty tag and a chevron, and SHALL open to the change's Details.
 
 #### Scenario: Parent upgrade row
 - **WHEN** "Update mongodb to 3.1.13" fixes mongodb and bson, with three advisories, and is critical
 - **THEN** its row shows "Critical", the title, "fixes bson · 3 issues" and "May need code changes"
 
 #### Scenario: Do now overflows
-- **WHEN** there are ten Do now moves
+- **WHEN** there are ten Do now changes
 - **THEN** Start here holds the first, Do now lists seven, and "2 more to do now" opens the last two
 
-### Requirement: A move's Details
-A move's Details, shown only once opened, SHALL list each package it fixes with its installed and target versions and the paths it covers, or "direct dependency"; each advisory with its id, its plain sentence and its summary; "no fix yet" where it applies; and the move's note when it has one.
+### Requirement: A change's Details
+A change's Details, shown only once opened, SHALL list each package it fixes with its installed and target versions and the paths it covers, or "direct dependency"; each advisory with its id, its plain sentence and its summary; "no fix yet" where it applies; and the change's note when it has one.
 
 #### Scenario: Parent upgrade details
 - **WHEN** "Update mongodb to 3.1.13" is opened
