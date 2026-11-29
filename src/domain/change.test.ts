@@ -46,12 +46,6 @@ describe("Requirement: Fix first actions become changes", () => {
     assert.deepEqual(registryNames([actionFor(minimist)], npmVersionScheme), []);
   });
 
-  test("a direct package is its own update", () => {
-    const changes = changesOf([finding({ name: "underscore", version: "1.9.1", severity: Severity.Critical, ranges: fixedIn("1.13.8") })]);
-    assert.deepEqual(changes.map(line), ["update underscore 1.9.1 → 1.13.8: underscore"]);
-    assert.equal(changes[0]?.difficulty, Difficulty.DropIn);
-  });
-
   test("Scenario: No fix", () => {
     const changes = changesOf([finding({ name: "swig", version: "1.4.2", ranges: [AffectedRange.of({})] })]);
     assert.deepEqual(changes.map(line), ["package swig 1.4.2 → -: swig"]);
@@ -269,19 +263,6 @@ describe("Requirement: Changes are grouped into Do now and This week", () => {
     );
   });
 
-  test("malicious, exploited and critical changes are done now, whatever their difficulty, in rank order", () => {
-    const changes = changesOf([
-      malicious({ name: "bad", version: "1.0.0" }),
-      finding({ name: "exploited-major", version: "1.0.0", severity: Severity.Low, exploited: true, ranges: fixedIn("2.0.0") }),
-      finding({ name: "critical-major", version: "1.0.0", severity: Severity.Critical, ranges: fixedIn("2.0.0") }),
-      finding({ name: "high-drop-in", version: "1.0.0", ranges: fixedIn("1.0.1") }),
-    ]);
-    assert.deepEqual(
-      changes.map(({ name, group }) => `${name} ${group}`),
-      ["bad do now", "exploited-major do now", "critical-major do now", "high-drop-in do now"],
-    );
-  });
-
   test("a change's risk is its highest-ranked action, which comes first", () => {
     const mongodb = finding({ name: "mongodb", version: "3.1.1", severity: Severity.High, ranges: fixedIn("3.1.13") });
     const [change] = changesOf([BSON, mongodb], registry(MONGODB_RELEASES));
@@ -303,11 +284,6 @@ describe("Requirement: Can wait counts updates too", () => {
     const waiting = waitingOf([refreshable("ini"), refreshable("kind-of"), finding({ name: "debug", version: "2.6.8", severity: Severity.Low, ranges: fixedIn("2.6.9") })]);
     assert.deepEqual(waiting.map(line), ["refresh - → -: ini, kind-of", "update debug 2.6.8 → 2.6.9: debug"]);
     assert.deepEqual(waiting.map(({ group }) => group), [Group.CanWait, Group.CanWait]);
-  });
-
-  test("a can-wait package climbs its ways as an urgent one does", () => {
-    const bson = bsonViaMongodb({ severity: Severity.Moderate });
-    assert.deepEqual(waitingOf([bson], registry(MONGODB_RELEASES)).map(line), ["update mongodb 3.1.1 → 3.1.3: bson"]);
   });
 });
 

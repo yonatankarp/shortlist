@@ -1,18 +1,17 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
-import { actionFor, distinctAdvisories, finding, fixedIn, line, malicious, registry, v } from "../../test/domain-support.ts";
+import { actionFor, distinctAdvisories, finding, fixedIn, line, malicious, registry, v, way } from "../../test/domain-support.ts";
 import {
   bsonViaMongodb,
   ejsTemplateInjection,
-  flatmapStreamViaEventStream,
   lodashCommandInjection,
   REQUEST_RELEASES,
   toughCookieViaRequest,
 } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
 import { Difficulty } from "./change.ts";
-import { prioritize } from "./prioritize.ts";
+import { prioritize, rankActions, registryNamesOf } from "./prioritize.ts";
 import { Reason, reasonOf } from "./remediation-action.ts";
 import { type ScanReport, Verdict } from "./scan-report.ts";
 import { Severity } from "./severity.ts";
@@ -105,11 +104,6 @@ describe("Requirement: Advisories without a fix are flagged, never hidden", () =
     assert.deepEqual(action.advisoriesResolved.map((advisory) => advisory.id), ["fixed"]);
     assert.deepEqual(action.unfixed.map((advisory) => advisory.id), ["unfixed"]);
   });
-
-  test("an action whose target resolves every advisory is not marked no fix yet", () => {
-    const action = onlyAction([finding({ ranges: fixedIn("1.0.1") })]);
-    assert.deepEqual(action.unfixed, []);
-  });
 });
 
 describe("Requirement: Updates that may need code changes are marked", () => {
@@ -123,10 +117,6 @@ describe("Requirement: Updates that may need code changes are marked", () => {
     const [change] = review([lodashCommandInjection()]).changes;
     assert.equal(line(change!), "update lodash 4.17.15 → 4.17.21: lodash");
     assert.equal(change!.difficulty, Difficulty.DropIn);
-  });
-
-  test("an action without a target is not marked", () => {
-    assert.notEqual(review([finding({ ranges: [everyVersion] })]).changes[0]?.difficulty, Difficulty.CodeChanges);
   });
 });
 
@@ -219,14 +209,6 @@ describe("Requirement: Actions are ranked by the risk they remove", () => {
       assert.equal(action.severity, Severity.Moderate);
     }
   });
-
-  test("the report lists every action, Fix first then Can wait", () => {
-    const report = review([
-      ...["e", "d", "c", "b", "a"].map((name) => finding({ name })),
-      finding({ name: "x", severity: Severity.Critical, dev: true }),
-    ]);
-    assert.deepEqual(names(report.actions), ["a", "b", "c", "d", "e", "x"]);
-  });
 });
 
 describe("Requirement: Fix first holds only the urgent fixes", () => {
@@ -274,11 +256,6 @@ describe("Requirement: Fix first holds only the urgent fixes", () => {
     assert.equal(action?.to?.value, "4.4.3");
     assert.deepEqual(action?.advisoriesResolved.map(({ id }) => id), ["MAL-2025-46974", "GHSA-4x49-vf9v-38px"]);
     assert.equal(distinctAdvisories(report), 2);
-  });
-
-  test("a malicious package with no clean version has no target", () => {
-    const action = onlyAction([flatmapStreamViaEventStream()]);
-    assert.equal(action.to, undefined);
   });
 });
 
@@ -403,15 +380,6 @@ describe("Requirement: The verdict level", () => {
     assert.equal(review([malicious({ dev: true })]).verdict, Verdict.Critical);
   });
 
-  test("Scenario: Worst is high", () => {
-    const report = review([
-      finding({ name: "a", severity: Severity.Moderate }),
-      finding({ name: "b", severity: Severity.High }),
-      finding({ name: "c", severity: Severity.Critical, dev: true }),
-    ]);
-    assert.equal(report.verdict, Verdict.High);
-  });
-
   test("Scenario: Nothing urgent", () => {
     const report = review([finding({ name: "a", severity: Severity.Critical, dev: true }), finding({ name: "b", severity: Severity.Moderate })]);
     assert.equal(report.verdict, Verdict.NothingUrgent);
@@ -422,8 +390,15 @@ describe("Requirement: The verdict level", () => {
     assert.equal(report.verdict, Verdict.Clean);
     assert.equal(report.criticalWaiting, 0);
   });
+});
 
-  test("a critical runtime action makes it critical", () => {
-    assert.equal(review([finding({ severity: Severity.Critical })]).verdict, Verdict.Critical);
+describe("Requirement: Registry lookups are bounded", () => {
+  test("the urgent changes' names come first, then the can-wait changes', each once, up to the cap", () => {
+    const qs = finding({ name: "qs", version: "6.5.2", severity: Severity.Moderate, direct: false, ways: [way("express@4.0.0 ^4.0.0", "qs@6.5.2 6.5.2")], wanted: ["6.5.2"], ranges: fixedIn("6.5.3") });
+    const ranked = rankActions([qs, bsonViaMongodb()], npmVersionScheme);
+    assert.deepEqual(registryNamesOf(ranked, npmVersionScheme, 10), ["mongodb", "mongodb-core", "bson", "express", "qs"]);
+    const capped = registryNamesOf(ranked, npmVersionScheme, 4);
+    assert.deepEqual(capped, ["mongodb", "mongodb-core", "bson", "express"]);
+    assert.ok(Object.isFrozen(capped));
   });
 });

@@ -31,3 +31,31 @@ export type Skipped = { readonly kind: SkippedKind; readonly subject: string; re
 export function skip(kind: SkippedKind, subject: string, raw = ""): Skipped {
   return Object.freeze({ kind, subject, reason: REASON[kind].replace("{raw}", raw) });
 }
+
+// Why an advisory was skipped: the kinds that are about an advisory, not a lockfile entry.
+export type AdvisoryCause =
+  | typeof SkippedKind.NotFound
+  | typeof SkippedKind.Withdrawn
+  | typeof SkippedKind.NoReadableRange
+  | typeof SkippedKind.RangeNotRead;
+
+// An advisory, or a range of one, the source could not use. One with a range not read may still be a finding.
+export type SkippedAdvisory = { readonly id: string; readonly kind: AdvisoryCause };
+
+// A skipped advisory is listed under the first of these causes that applies to it.
+const CAUSES: readonly AdvisoryCause[] = [
+  SkippedKind.NotFound,
+  SkippedKind.Withdrawn,
+  SkippedKind.NoReadableRange,
+  SkippedKind.RangeNotRead,
+];
+
+// Each skipped advisory once, in the order first seen, under its first cause.
+export function firstCauses(skipped: readonly SkippedAdvisory[]): readonly Skipped[] {
+  const causeById = new Map<string, AdvisoryCause>(); // a Map keeps the order each id was first seen
+  for (const { id, kind } of skipped) {
+    const held = causeById.get(id);
+    if (held === undefined || CAUSES.indexOf(kind) < CAUSES.indexOf(held)) causeById.set(id, kind);
+  }
+  return Object.freeze([...causeById].map(([id, kind]) => skip(kind, id)));
+}
