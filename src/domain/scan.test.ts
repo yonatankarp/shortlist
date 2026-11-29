@@ -4,7 +4,7 @@ import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { finding } from "../../test/domain-support.ts";
 import { prioritize } from "./prioritize.ts";
 import { RepoRef } from "./repo-ref.ts";
-import { type QueuedScan, type RunningScan, Scan, ScanKind, ScanStep, STEPS } from "./scan.ts";
+import { NotStarted, type QueuedScan, RunningScan, Scan, ScanKind, ScanStep, STEPS } from "./scan.ts";
 import { ScanId } from "./scan-id.ts";
 import { Verdict } from "./scan-report.ts";
 import { Severity } from "./severity.ts";
@@ -58,6 +58,26 @@ function illegalTransitions(queued: QueuedScan, running: RunningScan): void {
   }
 }
 
+// Outside scan.ts a scan is made only by Scan.create and the transitions, so any other way does not compile. Never
+// called: it only has to type-check, and each line must fail to.
+function illegalConstruction(running: RunningScan): void {
+  // @ts-expect-error a status has no factory of its own
+  RunningScan.of(running, 99);
+  // @ts-expect-error a status cannot be built with new
+  new RunningScan(running, ScanStep.Ranking);
+  // @ts-expect-error an object that only looks like a scan is not one
+  const lookalike: QueuedScan = { kind: ScanKind.Queued, id: FIRST_ID, repo: EXPRESS, ended: false, start: () => running, fail: () => running.fail("no") };
+  class Outside extends Scan<typeof ScanKind.Queued> {
+    constructor() {
+      // @ts-expect-error Scan cannot be extended outside scan.ts
+      super(ScanKind.Queued, running);
+    }
+    get ended(): false {
+      return false;
+    }
+  }
+}
+
 // The transitions a scan offers at run time.
 const TRANSITIONS = ["start", "advance", "complete", "fail"] as const;
 const offered = (scan: object): string[] => TRANSITIONS.filter((name) => name in scan);
@@ -69,6 +89,7 @@ describe("Requirement: A new scan starts queued", () => {
     assert.ok(!("step" in scan), "a queued scan is at no step");
     assert.equal(scan.repo, EXPRESS);
     assert.ok(scan.id.equals(FIRST_ID));
+    assert.ok(Object.isFrozen(scan));
   });
 
   test("Scenario: Scan keeps what it was created with", () => {
@@ -88,14 +109,13 @@ describe("Requirement: A scan's progress is shown in named steps", () => {
     const running = queued.start();
     assert.equal(running.kind, ScanKind.Running);
     assert.equal(running.step, ScanStep.ReadingLockfile);
-    assert.equal(running.stepIndex, 0);
+    assert.ok(Object.isFrozen(running));
     assert.equal(queued.kind, ScanKind.Queued, "the original scan is not changed");
   });
 
   test("Scenario: Running", () => {
     const advanced = runningAt(ScanStep.ReadingLockfile).advance();
     assert.equal(advanced.step, ScanStep.LookingUpAdvisories);
-    assert.equal(advanced.stepIndex, 1);
   });
 
   test("Scenario: No step after the last", () => {
@@ -111,6 +131,10 @@ describe("Requirement: A scan's progress is shown in named steps", () => {
 describe("Requirement: A scan ends exactly once", () => {
   test("Scenario: Completed scan", () => {
     assert.equal(runningAt(ScanStep.Ranking).complete(REPORT, SUMMARY).kind, ScanKind.Completed);
+  });
+
+  test("a completed scan keeps the step it completed at", () => {
+    assert.equal(runningAt(ScanStep.Ranking).complete(REPORT, SUMMARY).step, ScanStep.Ranking);
   });
 
   test("Scenario: Queued scan cannot complete", () => {
@@ -142,6 +166,16 @@ describe("Requirement: A failed scan explains why", () => {
 
   test("a queued scan can fail too", () => {
     assert.equal(queuedScan().fail("GitHub is unreachable").kind, ScanKind.Failed);
+  });
+});
+
+describe("Requirement: A failed scan keeps its step", () => {
+  test("Scenario: Failed at a step", () => {
+    assert.equal(runningAt(ScanStep.LookingUpAdvisories).fail("OSV.dev is unavailable right now.").step, ScanStep.LookingUpAdvisories);
+  });
+
+  test("a scan that fails while queued stopped before its first step", () => {
+    assert.equal(queuedScan().fail("GitHub is unreachable").step, NotStarted);
   });
 });
 
