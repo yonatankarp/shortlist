@@ -84,3 +84,29 @@ export const flatmapStreamViaEventStream = (variant: FindingSpec = {}): Finding 
     ways: [way("event-stream@3.3.6 3.3.6", "flatmap-stream@0.1.1 ^0.1.0")],
     ...variant,
   });
+
+// Direct dependencies with a well-known advisory.
+
+// lodash 4.17.15 and its command injection through template, fixed in 4.17.21: a drop-in update.
+export const lodashCommandInjection = (variant: FindingSpec = {}): Finding =>
+  finding({
+    name: "lodash",
+    version: "4.17.15",
+    id: "GHSA-35jh-r3h4-6jhm",
+    cveAliases: ["CVE-2021-23337"],
+    severity: Severity.High,
+    ranges: fixedIn("4.17.21"),
+    ...variant,
+  });
+
+// ejs 1.0.0 and its template injection through outputFunctionName, fixed in 3.1.7: an update across majors.
+export const ejsTemplateInjection = (variant: FindingSpec = {}): Finding =>
+  finding({
+    name: "ejs",
+    version: "1.0.0",
+    id: "GHSA-phwq-j96m-2c2q",
+    cveAliases: ["CVE-2022-29078"],
+    severity: Severity.Critical,
+    ranges: fixedIn("3.1.7"),
+    ...variant,
+  });
