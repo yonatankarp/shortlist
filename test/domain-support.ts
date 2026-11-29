@@ -2,7 +2,7 @@
 // code: it imports the npm adapter.
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import { AffectedRange, Finding, type Hop } from "../src/domain/finding.ts";
-import type { Move } from "../src/domain/move.ts";
+import type { Change } from "../src/domain/change.ts";
 import type { RemediationAction } from "../src/domain/remediation-action.ts";
 import { Severity } from "../src/domain/severity.ts";
 import { upgradeTarget } from "../src/domain/upgrade-target.ts";
@@ -78,7 +78,7 @@ export function finding({
 export const malicious = (spec: FindingSpec = {}): Finding =>
   finding({ id: "MAL-0000-0001", severity: Severity.Unrated, malicious: true, ranges: [AffectedRange.of({})], ...spec });
 
-// The action the ranking makes of one finding's package, so moves can be planned from findings without ranking them.
+// The action the ranking makes of one finding's package, so changes can be planned from findings without ranking them.
 export function actionFor(found: Finding): RemediationAction {
   const { dependency, advisory } = found;
   const { target, resolved, unfixed } = upgradeTarget(dependency.version, [found], npmVersionScheme);
@@ -100,6 +100,6 @@ export function actionFor(found: Finding): RemediationAction {
   };
 }
 
-// What a move changes and fixes, in a line: "update mongodb 2.2.36 → 3.1.13: mongodb, bson".
-export const line = ({ kind, name, from, to, items }: Move) =>
+// What a change touches and fixes, in a line: "update mongodb 2.2.36 → 3.1.13: mongodb, bson".
+export const line = ({ kind, name, from, to, items }: Change) =>
   `${kind} ${name ?? ""} ${from?.value ?? "-"} → ${to?.value ?? "-"}: ${items.map(({ action }) => action.name).join(", ")}`.replace("  ", " ");
