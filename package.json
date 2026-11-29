@@ -22,6 +22,7 @@
     "@types/node": "26.6.11",
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
+    "@types/semver": "7.8.0",
     "@vitejs/plugin-react": "6.3.0",
     "happy-dom": "21.0.4",
     "react": "19.3.1",
@@ -31,6 +32,7 @@
     "vitest": "5.1.1"
   },
   "dependencies": {
-    "fastify": "5.12.8"
+    "fastify": "5.12.8",
+    "semver": "7.8.6"
   }
 }

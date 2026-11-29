@@ -1,10 +1,17 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { InRange, InvalidVersion } from "../../../domain/version-scheme.ts";
-import { createNpmVersionScheme, npmVersionScheme } from "./version-scheme.ts";
+import { InRange, OtherVersion, SemverVersion } from "../../../domain/version-scheme.ts";
+import { npmVersionScheme } from "./version-scheme.ts";
+
+// A version npm's scheme reads; the test fails for text that is not one.
+function semverOf(raw: string): SemverVersion {
+  const version = npmVersionScheme.parse(raw);
+  assert.ok(version instanceof SemverVersion, `${raw} is a version`);
+  return version;
+}
 
 function compare(a: string, b: string): number {
-  return npmVersionScheme.compare(npmVersionScheme.parse(a), npmVersionScheme.parse(b));
+  return npmVersionScheme.compare(semverOf(a), semverOf(b));
 }
 
 function assertLower(lower: string, higher: string): void {
@@ -12,8 +19,11 @@ function assertLower(lower: string, higher: string): void {
   assert.ok(compare(higher, lower) > 0, `${higher} > ${lower}`);
 }
 
-function assertRefused(raw: string, why: RegExp): void {
-  assert.throws(() => npmVersionScheme.parse(raw), (error) => error instanceof InvalidVersion && why.test(error.message), raw);
+// Not a version: parse answers an OtherVersion that keeps the text as it was written.
+function assertOther(raw: string): void {
+  const version = npmVersionScheme.parse(raw);
+  assert.ok(version instanceof OtherVersion, `${raw} is not a version`);
+  assert.equal(version.value, raw);
 }
 
 describe("Requirement: Versions are ordered by their ecosystem's version scheme", () => {
@@ -27,12 +37,12 @@ describe("Requirement: Versions are ordered by their ecosystem's version scheme"
   });
 
   test("Scenario: Not a version", () => {
-    assertRefused("latest", /not a semantic version/);
+    assertOther("latest");
   });
 
   test("Scenario: Leading zeros", () => {
-    assertRefused("2024.01.05", /leading zeros/);
-    assert.equal(npmVersionScheme.parse("2024.1.5").value, "2024.1.5");
+    assertOther("2024.01.05");
+    assert.equal(semverOf("2024.1.5").value, "2024.1.5");
   });
 
   test("build metadata is ignored for ordering", () => {
@@ -41,10 +51,11 @@ describe("Requirement: Versions are ordered by their ecosystem's version scheme"
     assertLower("1.0.0-rc.1+build-5", "1.0.0");
   });
 
-  test("major, minor and patch are compared in turn, as numbers of any size", () => {
+  test("major, minor and patch are compared in turn, as numbers up to the largest exact one", () => {
     assertLower("1.9.9", "2.0.0");
     assertLower("1.2.9", "1.10.0");
-    assertLower("9007199254740993.0.0", "9007199254740994.0.0");
+    assertLower("9007199254740990.0.0", "9007199254740991.0.0");
+    assertOther("9007199254740992.0.0");
     assert.equal(compare("1.2.3", "1.2.3"), 0);
   });
 
@@ -55,20 +66,25 @@ describe("Requirement: Versions are ordered by their ecosystem's version scheme"
     assertLower("1.0.0-alpha", "1.0.0-alpha.1");
   });
 
-  test("refuses leading zeros in numeric pre-release identifiers, but not in build metadata", () => {
-    assertRefused("1.0.0-01", /leading zeros/);
-    assert.equal(npmVersionScheme.parse("1.0.0+001").value, "1.0.0+001");
+  test("refuses leading zeros in numeric pre-release identifiers, but not in build metadata, which it drops", () => {
+    assertOther("1.0.0-01");
+    assert.equal(semverOf("1.0.0+001").value, "1.0.0");
+  });
+
+  test("a leading v and surrounding spaces are dropped, as npm drops them", () => {
+    assert.equal(semverOf("v1.0.0").value, "1.0.0");
+    assert.equal(semverOf(" 1.0.0 ").value, "1.0.0");
   });
 
   test("refuses empty parts and anything that is not major.minor.patch", () => {
-    for (const raw of ["1.0.0-", "1.0.0-a..b", "1.0.0+", "1.0", "1.0.0.0", "v1.0.0", "=1.0.0", " 1.0.0", "1.0.0-a+b+c", "1.0.0-é", ""]) {
-      assertRefused(raw, /not a semantic version/);
+    for (const raw of ["1.0.0-", "1.0.0-a..b", "1.0.0+", "1.0", "1.0.0.0", "=1.0.0", "1.0.0-a+b+c", "1.0.0-é", ""]) {
+      assertOther(raw);
     }
   });
 });
 
 function isBreaking(from: string, to: string): boolean {
-  return npmVersionScheme.isBreaking(npmVersionScheme.parse(from), npmVersionScheme.parse(to));
+  return npmVersionScheme.isBreaking(semverOf(from), semverOf(to));
 }
 
 describe("Requirement: Updates that may need code changes are marked", () => {
@@ -158,7 +174,7 @@ const RANGES: readonly (readonly [string, readonly string[], readonly string[]])
   ["^0.0.3-beta.1", ["0.0.3-beta.2", "0.0.3"], ["0.0.4", "0.0.3-alpha"]],
 ];
 
-const satisfies = (version: string, range: string) => npmVersionScheme.satisfies(npmVersionScheme.parse(version), range);
+const satisfies = (version: string, range: string) => npmVersionScheme.satisfies(semverOf(version), range);
 
 describe("Requirement: npm ranges are read, or are unknown", () => {
   test("each range holds its versions and no others", () => {
@@ -193,17 +209,15 @@ describe("Requirement: npm ranges are read, or are unknown", () => {
     }
   });
 
-  test("a scheme told to keep few read ranges still answers each range right", () => {
-    const scheme = createNpmVersionScheme({ maxParsedRanges: 1 });
-    const version = scheme.parse("1.2.3");
-    for (const [range, expected] of [["^1.0.0", InRange.Yes], ["^2.0.0", InRange.No], ["latest", InRange.Unread], ["^1.0.0", InRange.Yes]] as const) {
-      assert.equal(scheme.satisfies(version, range), expected, range);
+  test("text that is not a version is in no range: unread", () => {
+    for (const range of ["*", "^1.0.0", "latest"]) {
+      assert.equal(npmVersionScheme.satisfies(npmVersionScheme.parse("github:user/repo"), range), InRange.Unread, range);
     }
   });
 
   test("stable is a release, not a prerelease", () => {
-    assert.equal(npmVersionScheme.stable(npmVersionScheme.parse("1.2.3")), true);
-    assert.equal(npmVersionScheme.stable(npmVersionScheme.parse("1.2.3+build.1")), true);
-    assert.equal(npmVersionScheme.stable(npmVersionScheme.parse("1.2.3-rc.1")), false);
+    assert.equal(npmVersionScheme.stable(semverOf("1.2.3")), true);
+    assert.equal(npmVersionScheme.stable(semverOf("1.2.3+build.1")), true);
+    assert.equal(npmVersionScheme.stable(semverOf("1.2.3-rc.1")), false);
   });
 });
