@@ -190,7 +190,7 @@ const update = (name: string, from: SemverVersion | undefined, to: SemverVersion
 });
 
 // A package change: to remove or replace it, or its own update when a refresh does not fix it.
-const packageChange = ({ name, from, to }: RemediationAction, paths: string[][]): Share => ({
+const packageShare = ({ name, from, to }: RemediationAction, paths: string[][]): Share => ({
   key: `package ${packageKey({ name, version: from })}`,
   make: PackageChange.of,
   name,
@@ -202,10 +202,10 @@ const packageChange = ({ name, from, to }: RemediationAction, paths: string[][])
 // The changes one action needs, in order.
 function sharesOf(action: RemediationAction, scheme: VersionScheme): Share[] {
   const { to, ways } = action;
-  if (!to) return [packageChange(action, ways.map(namesOf))];
+  if (!to) return [packageShare(action, ways.map(namesOf))];
   if (action.direct) return [update(action.name, action.from, to, [])];
   if (isRefresh(action, scheme)) return [refresh(ways.map(namesOf))];
-  return [packageChange(action, ways.map(namesOf))];
+  return [packageShare(action, ways.map(namesOf))];
 }
 
 // A change taking shape: the shares with one key, merged.
