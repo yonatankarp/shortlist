@@ -14,7 +14,7 @@ const EXPRESS = RepoRef.of("expressjs", "express");
 const FIRST_ID = ScanId.of("019a6c2e-7c1f-7e3a-9b1d-4f2a8c3e5d10");
 
 // A report whose verdict is high. A Scan keeps its report as given, so the rest of it does not matter here.
-const REPORT = prioritize([finding({ severity: Severity.High })], 1, [], npmVersionScheme);
+const REPORT = prioritize([finding({ severity: Severity.High })], 1, [], npmVersionScheme, new Map());
 const SUMMARY = Summary.plan();
 
 function queuedScan(): Scan {
