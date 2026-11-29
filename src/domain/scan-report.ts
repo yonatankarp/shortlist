@@ -1,5 +1,5 @@
 import type { AnyChange } from "./change.ts";
-import { advisoriesOf, type RemediationAction } from "./remediation-action.ts";
+import { advisoriesOf, type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
 import { Severity } from "./severity.ts";
 import type { Skipped } from "./skipped.ts";
 
@@ -25,14 +25,14 @@ type ScanReportOf = {
 function verdictOf(actions: readonly RemediationAction[], fixFirst: readonly RemediationAction[]): Verdict {
   if (actions.length === 0) return Verdict.Clean;
   if (fixFirst.length === 0) return Verdict.NothingUrgent;
-  if (fixFirst.some((action) => action.malicious || action.exploited || action.severity === Severity.Critical)) {
+  if (fixFirst.some((action) => urgentSeverityOf(action) === Severity.Critical)) {
     return Verdict.Critical;
   }
   return Verdict.High;
 }
 
-// So the verdict is never read as hiding a critical advisory it set aside. A runtime critical is always in
-// Fix first, so these are critical advisories in development-only packages.
+// So the verdict is never read as hiding a critical advisory it set aside. urgentSeverityOf puts every runtime
+// critical in Fix first, so these are critical advisories in development-only packages.
 function criticalWaitingIn(canWait: readonly RemediationAction[], verdict: Verdict): number {
   if (verdict === Verdict.Critical) return 0;
   const critical = canWait.flatMap(advisoriesOf).filter(({ severity }) => severity === Severity.Critical);

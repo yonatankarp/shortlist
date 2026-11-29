@@ -1,8 +1,8 @@
 import { type Dependency, type Finding, packageKey } from "./finding.ts";
 import { planChanges, type Releases, Urgency } from "./change.ts";
-import type { RemediationAction } from "./remediation-action.ts";
+import { type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
 import { ScanReport } from "./scan-report.ts";
-import { mostSevere, Severity, severityRank } from "./severity.ts";
+import { mostSevere, severityRank } from "./severity.ts";
 import type { Skipped } from "./skipped.ts";
 import { upgradeTarget } from "./upgrade-target.ts";
 import { compareText, type VersionScheme } from "./version-scheme.ts";
@@ -71,12 +71,7 @@ function byRank(scheme: VersionScheme): (a: RemediationAction, b: RemediationAct
   };
 }
 
-const isCriticalOrHigh = (severity: Severity) => severity === Severity.Critical || severity === Severity.High;
-
-// Malicious and exploited stay urgent even when development only: development tools run in CI next to secrets.
-function isFixFirst(action: RemediationAction): boolean {
-  return action.malicious || action.exploited || (!action.dev && isCriticalOrHigh(action.severity));
-}
+const isFixFirst = (action: RemediationAction): boolean => urgentSeverityOf(action) !== undefined;
 
 // A scan's actions, each list in rank order.
 export type Ranked = {
