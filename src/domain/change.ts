@@ -315,7 +315,7 @@ const override = ({ name, from }: RemediationAction, to: SemverVersion, paths: s
 
 // A package change: to remove or replace it, or its own update when the walk could not tell; a nested package with no
 // fix under it rides along.
-const packageChange = ({ name, from, to }: RemediationAction, paths: string[][]): Share => ({
+const packageShare = ({ name, from, to }: RemediationAction, paths: string[][]): Share => ({
   key: `package ${packageKey({ name, version: from })}`,
   make: PackageChange.of,
   name,
@@ -336,7 +336,7 @@ function changeFor(
   const paths = [namesOf(way)];
   switch (climbed.kind) {
     case "unknown":
-      return packageChange(action, paths);
+      return packageShare(action, paths);
     case "refresh":
       return refresh(paths);
     case "update":
@@ -345,7 +345,7 @@ function changeFor(
       // No release of the direct dependency brings the fix: a package change when it has no fix either, else an
       // override.
       const noFix = actions.find((other) => other.direct && other.name === top.name && !other.to);
-      return noFix ? packageChange(noFix, paths) : override(action, to, paths);
+      return noFix ? packageShare(noFix, paths) : override(action, to, paths);
     }
     default:
       return unreachable(climbed);
@@ -360,10 +360,10 @@ function sharesOf(
   scheme: VersionScheme,
 ): Share[] {
   const { to, ways } = action;
-  if (!to) return [packageChange(action, ways.map(namesOf))];
+  if (!to) return [packageShare(action, ways.map(namesOf))];
   if (action.direct) return [update(action.name, action.from, to, [])];
   if (isRefresh(action, scheme)) return [refresh(ways.map(namesOf))];
-  if (ways.length === 0) return [packageChange(action, [])];
+  if (ways.length === 0) return [packageShare(action, [])];
   return ways.map((way) => changeFor(action, to, way, climber.climb(way, to), actions));
 }
 
