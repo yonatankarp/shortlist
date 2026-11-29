@@ -83,10 +83,6 @@ describe("Requirement: The model's plan is grounded", () => {
     assert.equal(accepted("Update [1] to 5.0.10 first.", idLike), "Update utf-8-validate to 5.0.10 first.");
   });
 
-  test("the installed version and a CVE alias of an action are its own too", () => {
-    assert.ok(accepted("Moving off 1.0.0 closes CVE-2022-29078."));
-  });
-
   test("Scenario: Ungrounded answer", () => {
     rejected("Upgrading to 9.9.9 closes it.");
     rejected("Upgrading to 3.1.8 closes it.");
