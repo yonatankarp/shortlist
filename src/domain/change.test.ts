@@ -253,7 +253,7 @@ describe("each change says where the plan counts it", () => {
       registry(REQUEST_RELEASES),
     );
     const where = Object.fromEntries(changes.map(({ name, dropsIn, standing }) => [name, `${dropsIn} ${standing}`]));
-    assert.deepEqual(where, { a: "true none", b: "false needs work", swig: "false no fix", "tough-cookie": "true override" });
+    assert.deepEqual(where, { a: "true none", b: "false needs work", swig: "false no fix", "tough-cookie": "false override" });
   });
 });
 

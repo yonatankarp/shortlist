@@ -1,5 +1,5 @@
 import type { AnyChange } from "./change.ts";
-import { advisoriesOf, type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
+import { distinctAdvisoriesOf, type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
 import { Severity } from "./severity.ts";
 import type { Skipped } from "./skipped.ts";
 
@@ -47,8 +47,7 @@ function verdictOf(lists: VerdictLists): Verdict {
 // critical in Fix first, so these are critical advisories in development-only packages.
 function criticalWaitingIn(canWait: readonly RemediationAction[], verdict: Verdict): number {
   if (verdict === Verdict.Critical) return 0;
-  const critical = canWait.flatMap(advisoriesOf).filter(({ severity }) => severity === Severity.Critical);
-  return new Set(critical.map(({ id }) => id)).size;
+  return distinctAdvisoriesOf(canWait).filter(({ severity }) => severity === Severity.Critical).length;
 }
 
 // What a completed scan tells the customer. Each list is in rank order. It stores only what it is made from, and
