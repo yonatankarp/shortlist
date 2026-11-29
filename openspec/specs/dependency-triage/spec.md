@@ -329,18 +329,18 @@ The model's lines SHALL be refused when they are not one per line of the plan, o
 - **THEN** the plan is in its own words
 
 ### Requirement: The model's plan is grounded
-The model's lines SHALL be kept only when each version-like token in them is an installed or target version of a change or action, compared whole; each advisory id (a hyphenated token that starts in capitals or holds a digit, such as `CVE-2020-8203`) is an id or CVE alias of an action, in any case; and every other word (a run of letters, digits, `@`, `/`, `.`, `_` or `-`, in any case) is one of the plain English words a plan may use, a whole number, or the name of a change or action. A one-word package is checked as a scoped or hyphenated one is.
+The model SHALL name a package only by a marker: each Fix first change that changes a package is numbered in the report's order, `[1]` for the first, and sent with its number; a refresh changes no one package and has none. Each marker SHALL be replaced by its change's package name, so the plan shows only the report's own names, and a line holding a marker no change has (such as `[0]`), or any other square bracket, SHALL be refused. The model's lines SHALL be kept only when each version-like token the model wrote is an installed or target version of a change or action, compared whole, and each advisory id (a hyphenated token that starts in capitals or holds a digit, such as `CVE-2020-8203`) is an id or CVE alias of an action, in any case. The summary limits SHALL be measured on the line as shown, with its package names. A package name the model writes out instead of a marker cannot be told from a plain word, so it is not caught.
 
 #### Scenario: Ungrounded answer
 - **WHEN** a line names version `9.9.9`, which no change or action has
 - **THEN** the plan is in its own words and a warning is logged
 
-#### Scenario: A package no change has
-- **WHEN** a line names `npm-registry-fetch` or `@socket.io/component-emitter`, and no change or action has that name
-- **THEN** the plan is in its own words
+#### Scenario: A marker becomes its package name
+- **WHEN** the only change updates `lodash`, and a line says "Update [1] first."
+- **THEN** the plan shows "Update lodash first."
 
-#### Scenario: A one-word package no change has
-- **WHEN** the only action updates `lodash`, and a line says "Update express first."
+#### Scenario: A marker with no change
+- **WHEN** the only change updates `lodash`, and a line says "Update [2] first." or "Update [0] first."
 - **THEN** the plan is in its own words
 
 #### Scenario: Near-miss version or id
