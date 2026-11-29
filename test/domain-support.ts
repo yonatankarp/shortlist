@@ -3,7 +3,7 @@
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import { AffectedRange, Finding, type Hop } from "../src/domain/finding.ts";
 import type { DependencyRanges, Change, Release, Releases } from "../src/domain/change.ts";
-import { advisoriesOf, type RemediationAction } from "../src/domain/remediation-action.ts";
+import { distinctAdvisoriesOf, type RemediationAction } from "../src/domain/remediation-action.ts";
 import type { ScanReport } from "../src/domain/scan-report.ts";
 import { Severity } from "../src/domain/severity.ts";
 import { upgradeTarget } from "../src/domain/upgrade-target.ts";
@@ -17,8 +17,7 @@ export function v(raw: string): SemverVersion {
 }
 
 // How many distinct advisories a report's actions hold: one affecting two installed versions counts once.
-export const distinctAdvisories = ({ actions }: ScanReport): number =>
-  new Set(actions.flatMap(advisoriesOf).map(({ id }) => id)).size;
+export const distinctAdvisories = ({ actions }: ScanReport): number => distinctAdvisoriesOf(actions).length;
 
 // A package's published versions, each with the ranges it depends on: { "3.1.13": { "mongodb-core": "3.1.11" } }.
 export type Published = Readonly<Record<string, DependencyRanges>>;

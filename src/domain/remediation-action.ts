@@ -29,14 +29,22 @@ export const advisoriesOf = ({ advisoriesResolved, unfixed }: RemediationAction)
   ...unfixed,
 ];
 
+// Every advisory on the actions once, by its id: one affecting two installed versions counts once.
+export const distinctAdvisoriesOf = (actions: readonly RemediationAction[]): Advisory[] =>
+  [...new Map(actions.flatMap(advisoriesOf).map((advisory) => [advisory.id, advisory])).values()];
+
+// The one alarm rule: malicious, or known to be exploited. It is urgent at critical, and first in the plan.
+export const isAlarming = ({ malicious, exploited }: RemediationAction): boolean => malicious || exploited;
+
 // The severity an action is urgent at.
 export type UrgentSeverity = typeof Severity.Critical | typeof Severity.High;
 
 // The one urgency rule, behind Fix first, the verdict and the critical advisories waiting: the severity an action is
 // urgent at, or undefined when it can wait. Malicious and exploited are critical even when development only:
 // development tools run in CI next to secrets. Otherwise only a critical or high advisory in runtime code is urgent.
-export function urgentSeverityOf({ malicious, exploited, dev, severity }: RemediationAction): UrgentSeverity | undefined {
-  if (malicious || exploited) return Severity.Critical;
+export function urgentSeverityOf(action: RemediationAction): UrgentSeverity | undefined {
+  const { dev, severity } = action;
+  if (isAlarming(action)) return Severity.Critical;
   if (dev) return undefined;
   return severity === Severity.Critical || severity === Severity.High ? severity : undefined;
 }

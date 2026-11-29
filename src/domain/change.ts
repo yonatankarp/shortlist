@@ -32,6 +32,19 @@ export type Urgency = (typeof Urgency)[keyof typeof Urgency];
 export const Group = { DoNow: "do now", ThisWeek: "this week", CanWait: "can wait" } as const;
 export type Group = (typeof Group)[keyof typeof Group];
 
+// Where a plan lists a change past Today and the quick wins: as work across a major version, as blocked with no fix
+// yet or as an override, or not at all.
+export const Standing = { NeedsWork: "needs work", NoFix: "no fix", Override: "override", None: "none" } as const;
+export type Standing = (typeof Standing)[keyof typeof Standing];
+
+// A change's standing by its difficulty, unless its kind says otherwise.
+const STANDING: Readonly<Record<Difficulty, Standing>> = {
+  [Difficulty.Remove]: Standing.None,
+  [Difficulty.DropIn]: Standing.None,
+  [Difficulty.CodeChanges]: Standing.NeedsWork,
+  [Difficulty.NoFix]: Standing.NoFix,
+};
+
 // An action a change fixes, with the paths in it covers; none for a direct package.
 export type ChangeItem = { readonly action: RemediationAction; readonly paths: readonly (readonly string[])[] };
 
@@ -75,11 +88,24 @@ export abstract class Change<K extends ChangeKind = ChangeKind> {
     return this.items.some(({ action }) => action.malicious) ? Difficulty.Remove : this.fixDifficulty(this.#scheme);
   }
 
+  get dropsIn(): boolean {
+    return this.difficulty === Difficulty.DropIn;
+  }
+
   // Can wait for a Can wait action; else Do now when its top action is urgent at critical or it drops in, else This week.
   get group(): Group {
     if (this.#urgency === Urgency.CanWait) return Group.CanWait;
-    const now = urgentSeverityOf(this.top) === Severity.Critical || this.difficulty === Difficulty.DropIn;
+    const now = urgentSeverityOf(this.top) === Severity.Critical || this.dropsIn;
     return now ? Group.DoNow : Group.ThisWeek;
+  }
+
+  get standing(): Standing {
+    return STANDING[this.difficulty];
+  }
+
+  // The packages a refresh fixes on every way in, other than malicious ones; none for another kind.
+  get refreshed(): number {
+    return 0;
   }
 
   // Its highest-ranked action, which sets its risk.
@@ -116,6 +142,10 @@ export class RefreshChange extends Change<typeof ChangeKind.Refresh> {
   protected override fixDifficulty(): Difficulty {
     return Difficulty.DropIn;
   }
+
+  override get refreshed(): number {
+    return this.items.filter((item) => fullyFixes(item) && !item.action.malicious).length;
+  }
 }
 
 // Updates a direct dependency.
@@ -142,6 +172,11 @@ export class OverrideChange extends Change<typeof ChangeKind.Override> {
 
   static of(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency): OverrideChange {
     return new OverrideChange(fields, scheme, urgency);
+  }
+
+  // Blocked until the parents release a fix, however hard the override itself is.
+  override get standing(): Standing {
+    return Standing.Override;
   }
 }
 
