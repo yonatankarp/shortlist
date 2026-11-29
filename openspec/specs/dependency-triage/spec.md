@@ -318,7 +318,7 @@ A report with a malicious action, or with no actions, SHALL get the plan in its 
 - **THEN** the plan is in its own words and no request is made to the model
 
 ### Requirement: A model's plan is plain and short
-The model's lines SHALL be refused when they are not one per line of the plan, or a line is empty, longer than 200 characters or two sentences, or holds a link (a scheme, `www.`, or a bare domain followed by a path such as `evil.example/fix`), markup, a code span, a control character or a package-manager command such as `npm install`. The words "npm" or "install" alone are prose. A line SHALL say "exploit" only when some action is exploited.
+The model's lines SHALL be refused when they are not one per line of the plan, or a line is empty, longer than the server's summary limits (200 characters and two sentences unless set otherwise), or holds a link (a scheme, `www.`, or a bare domain followed by a path such as `evil.example/fix`), markup, a code span, a control character or a package-manager command such as `npm install`. The words "npm" or "install" alone are prose. A line SHALL say "exploit" only when some action is exploited.
 
 #### Scenario: Link or command
 - **WHEN** a line holds `evil.example/fix` or "run npm install lodash"
@@ -329,7 +329,7 @@ The model's lines SHALL be refused when they are not one per line of the plan, o
 - **THEN** the plan is in its own words
 
 ### Requirement: The model's plan is grounded
-The model's lines SHALL be kept only when each version-like token in them is an installed or target version of a change or action, compared whole; each advisory id (a hyphenated token that starts in capitals or holds a digit, such as `CVE-2020-8203`) is an id or CVE alias of an action, in any case; and each package-like name (a scoped name, or a lowercase hyphenated word other than a few English ones such as "drop-in") is the name of a change or action.
+The model's lines SHALL be kept only when each version-like token in them is an installed or target version of a change or action, compared whole; each advisory id (a hyphenated token that starts in capitals or holds a digit, such as `CVE-2020-8203`) is an id or CVE alias of an action, in any case; and every other word (a run of letters, digits, `@`, `/`, `.`, `_` or `-`, in any case) is one of the plain English words a plan may use, a whole number, or the name of a change or action. A one-word package is checked as a scoped or hyphenated one is.
 
 #### Scenario: Ungrounded answer
 - **WHEN** a line names version `9.9.9`, which no change or action has
@@ -337,6 +337,10 @@ The model's lines SHALL be kept only when each version-like token in them is an 
 
 #### Scenario: A package no change has
 - **WHEN** a line names `npm-registry-fetch` or `@socket.io/component-emitter`, and no change or action has that name
+- **THEN** the plan is in its own words
+
+#### Scenario: A one-word package no change has
+- **WHEN** the only action updates `lodash`, and a line says "Update express first."
 - **THEN** the plan is in its own words
 
 #### Scenario: Near-miss version or id

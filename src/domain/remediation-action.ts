@@ -30,12 +30,10 @@ export const advisoriesOf = ({ advisoriesResolved, unfixed }: RemediationAction)
 ];
 
 // Every advisory on the actions once, by its id: one affecting two installed versions counts once.
-export const distinctAdvisoriesOf = (actions: readonly RemediationAction[]): Advisory[] => [
-  ...new Map(actions.flatMap(advisoriesOf).map((advisory) => [advisory.id, advisory])).values(),
-];
+export const distinctAdvisoriesOf = (actions: readonly RemediationAction[]): Advisory[] =>
+  [...new Map(actions.flatMap(advisoriesOf).map((advisory) => [advisory.id, advisory])).values()];
 
-// The one alarm rule: a malicious package, or an advisory known to be exploited. The urgency rule makes it critical,
-// and the plan names it first.
+// The one alarm rule: malicious, or known to be exploited. It is urgent at critical, and first in the plan.
 export const isAlarming = ({ malicious, exploited }: RemediationAction): boolean => malicious || exploited;
 
 // The severity an action is urgent at.

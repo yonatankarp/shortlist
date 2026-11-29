@@ -103,8 +103,7 @@ export abstract class Change<K extends ChangeKind = ChangeKind> {
     return STANDING[this.difficulty];
   }
 
-  // The packages it fixes on every way in by refreshing package-lock.json, other than malicious ones: none unless it
-  // is a refresh.
+  // The packages a refresh fixes on every way in, other than malicious ones; none for another kind.
   get refreshed(): number {
     return 0;
   }
