@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { InRange, InvalidVersion } from "../../../domain/version-scheme.ts";
-import { createNpmVersionScheme, npmVersionScheme } from "./version-scheme.ts";
+import { npmVersionScheme } from "./version-scheme.ts";
 
 function compare(a: string, b: string): number {
   return npmVersionScheme.compare(npmVersionScheme.parse(a), npmVersionScheme.parse(b));
@@ -31,7 +31,7 @@ describe("Requirement: Versions are ordered by their ecosystem's version scheme"
   });
 
   test("Scenario: Leading zeros", () => {
-    assertRefused("2024.01.05", /leading zeros/);
+    assertRefused("2024.01.05", /not a semantic version/);
     assert.equal(npmVersionScheme.parse("2024.1.5").value, "2024.1.5");
   });
 
@@ -41,10 +41,11 @@ describe("Requirement: Versions are ordered by their ecosystem's version scheme"
     assertLower("1.0.0-rc.1+build-5", "1.0.0");
   });
 
-  test("major, minor and patch are compared in turn, as numbers of any size", () => {
+  test("major, minor and patch are compared in turn, as numbers up to the largest exact one", () => {
     assertLower("1.9.9", "2.0.0");
     assertLower("1.2.9", "1.10.0");
-    assertLower("9007199254740993.0.0", "9007199254740994.0.0");
+    assertLower("9007199254740990.0.0", "9007199254740991.0.0");
+    assertRefused("9007199254740992.0.0", /not a semantic version/);
     assert.equal(compare("1.2.3", "1.2.3"), 0);
   });
 
@@ -55,13 +56,18 @@ describe("Requirement: Versions are ordered by their ecosystem's version scheme"
     assertLower("1.0.0-alpha", "1.0.0-alpha.1");
   });
 
-  test("refuses leading zeros in numeric pre-release identifiers, but not in build metadata", () => {
-    assertRefused("1.0.0-01", /leading zeros/);
-    assert.equal(npmVersionScheme.parse("1.0.0+001").value, "1.0.0+001");
+  test("refuses leading zeros in numeric pre-release identifiers, but not in build metadata, which it drops", () => {
+    assertRefused("1.0.0-01", /not a semantic version/);
+    assert.equal(npmVersionScheme.parse("1.0.0+001").value, "1.0.0");
+  });
+
+  test("a leading v and surrounding spaces are dropped, as npm drops them", () => {
+    assert.equal(npmVersionScheme.parse("v1.0.0").value, "1.0.0");
+    assert.equal(npmVersionScheme.parse(" 1.0.0 ").value, "1.0.0");
   });
 
   test("refuses empty parts and anything that is not major.minor.patch", () => {
-    for (const raw of ["1.0.0-", "1.0.0-a..b", "1.0.0+", "1.0", "1.0.0.0", "v1.0.0", "=1.0.0", " 1.0.0", "1.0.0-a+b+c", "1.0.0-é", ""]) {
+    for (const raw of ["1.0.0-", "1.0.0-a..b", "1.0.0+", "1.0", "1.0.0.0", "=1.0.0", "1.0.0-a+b+c", "1.0.0-é", ""]) {
       assertRefused(raw, /not a semantic version/);
     }
   });
@@ -190,14 +196,6 @@ describe("Requirement: npm ranges are read, or are unknown", () => {
   test("a wildcard before a number, a bad pre-release, leading zeros, or an operator on a hyphen range's end is not read", () => {
     for (const range of ["x.1", "*.2.3", "1.x.3", "1.2.3-a..b", "1.2.3-é", "1.2-rc.1", "01.2", "1.02", "1.2.3-01", "^1.2.3 - 2", "1.2.3 - <2", ">1 - 2"]) {
       assert.equal(satisfies("1.2.3", range), InRange.Unread, range);
-    }
-  });
-
-  test("a scheme told to keep few read ranges still answers each range right", () => {
-    const scheme = createNpmVersionScheme({ maxParsedRanges: 1 });
-    const version = scheme.parse("1.2.3");
-    for (const [range, expected] of [["^1.0.0", InRange.Yes], ["^2.0.0", InRange.No], ["latest", InRange.Unread], ["^1.0.0", InRange.Yes]] as const) {
-      assert.equal(scheme.satisfies(version, range), expected, range);
     }
   });
 
