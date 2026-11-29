@@ -87,14 +87,14 @@ export function rankActions(findings: readonly Finding[], scheme: VersionScheme)
   return { fixFirst: ranked.filter(isFixFirst), canWait: ranked.filter((action) => !isFixFirst(action)) };
 }
 
-// The review of ranked actions: their changes, and what the scan checked and skipped. Without the registry's
-// releases, every nested action a refresh does not fix is a package change.
+// The review of ranked actions: their changes, and what the scan checked and skipped. An empty `releases` means
+// the registry couldn't be read, so every nested action a refresh does not fix is a package change.
 export function reportOf(
   { fixFirst, canWait }: Ranked,
   packagesChecked: number,
   skipped: readonly Skipped[],
   scheme: VersionScheme,
-  releases: Releases = new Map(),
+  releases: Releases,
 ): ScanReport {
   return ScanReport.of({
     fixFirst,
@@ -106,13 +106,14 @@ export function reportOf(
   });
 }
 
-// Ranks the findings and reviews them at once, for a caller that has the releases up front.
+// Ranks the findings and reviews them at once, for a caller that has the releases up front. An empty `releases`
+// means the registry couldn't be read, as for reportOf.
 export function prioritize(
   findings: readonly Finding[],
   packagesChecked: number,
   skipped: readonly Skipped[],
   scheme: VersionScheme,
-  releases: Releases = new Map(),
+  releases: Releases,
 ): ScanReport {
   return reportOf(rankActions(findings, scheme), packagesChecked, skipped, scheme, releases);
 }

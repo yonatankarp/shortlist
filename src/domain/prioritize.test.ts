@@ -23,7 +23,7 @@ const everyVersion = AffectedRange.of({});
 
 
 function review(findings: Finding[], packagesChecked = 412): ScanReport {
-  return prioritize(findings, packagesChecked, [], npmVersionScheme);
+  return prioritize(findings, packagesChecked, [], npmVersionScheme, new Map());
 }
 
 function onlyAction(findings: Finding[]) {
@@ -79,7 +79,7 @@ describe("Requirement: Findings become actions", () => {
 
   test("the report keeps the packages checked, the distinct advisories and what was skipped", () => {
     const skipped = [skip(SkippedKind.Git, "left-pad")];
-    const report = prioritize([finding({ name: "a", id: "A" }), finding({ name: "b", id: "A" })], 120, skipped, npmVersionScheme);
+    const report = prioritize([finding({ name: "a", id: "A" }), finding({ name: "b", id: "A" })], 120, skipped, npmVersionScheme, new Map());
     assert.equal(report.packagesChecked, 120);
     assert.equal(distinctAdvisories(report), 1);
     assert.deepEqual(report.skipped, skipped);
