@@ -7,7 +7,7 @@ import { AffectedRange, type Finding } from "./finding.ts";
 import { planOf } from "./plan.ts";
 import { prioritize } from "./prioritize.ts";
 import type { ScanReport } from "./scan-report.ts";
-import { InvalidSummary, Summary } from "./summary.ts";
+import { InvalidSummary, Summary, SUMMARY_LIMITS, type SummaryLimits } from "./summary.ts";
 
 function report(...findings: Finding[]): ScanReport {
   return prioritize(findings, 10, [], npmVersionScheme, new Map());
@@ -20,30 +20,50 @@ const EJS = report(ejsTemplateInjection());
 const LODASH = report(lodashCommandInjection());
 const GROUNDED = "Update ejs from 1.0.0 to 3.1.7 first: it closes GHSA-phwq-j96m-2c2q, a critical issue in runtime code.";
 
-// A model's answer whose first line is `first`, and one plain line for each other line of the plan.
-const answer = (from: ScanReport, first: string): string[] => [first, ...planOf(from).slice(1).map(() => "Then make the next change.")];
-const accepted = (given: string, from: ScanReport = EJS): string | undefined => Summary.of(from, answer(from, given)).lines[0];
+// The model's lines checked at the default limits, as the server checks them unless it is set otherwise.
+const summaryOf = (from: ScanReport, lines: readonly string[], limits: SummaryLimits = SUMMARY_LIMITS) => Summary.of(from, lines, limits);
 
-function rejected(given: string, from: ScanReport = EJS): void {
-  assert.throws(() => Summary.of(from, answer(from, given)), InvalidSummary, given);
+// A model's answer whose first line is `first`, and one plain line for each other line of the plan.
+const answer = (from: ScanReport, first: string): string[] => [first, ...planOf(from).slice(1).map(() => "Then make the other changes.")];
+const accepted = (given: string, from: ScanReport = EJS, limits?: SummaryLimits): string | undefined =>
+  summaryOf(from, answer(from, given), limits).lines[0];
+
+function rejected(given: string, from: ScanReport = EJS, limits?: SummaryLimits): void {
+  assert.throws(() => summaryOf(from, answer(from, given), limits), InvalidSummary, given);
 }
 
 describe("Requirement: The model's plan is grounded", () => {
   test("Scenario: Grounded answer", () => {
-    const summary = Summary.of(EJS, answer(EJS, GROUNDED));
+    const summary = summaryOf(EJS, answer(EJS, GROUNDED));
     assert.deepEqual({ lines: summary.lines, byModel: summary.byModel }, { lines: answer(EJS, GROUNDED), byModel: true });
+  });
+
+  test("the plan's own words are not the model's", () => {
+    assert.deepEqual({ lines: Summary.plan().lines, byModel: Summary.plan().byModel }, { lines: [], byModel: false });
   });
 
   test("Scenario: One line per line of the plan", () => {
     assert.equal(planOf(EJS).length, 2);
-    assert.throws(() => Summary.of(EJS, [GROUNDED]), InvalidSummary);
-    assert.throws(() => Summary.of(EJS, [...answer(EJS, GROUNDED), "One more."]), InvalidSummary);
+    assert.throws(() => summaryOf(EJS, [GROUNDED]), InvalidSummary);
+    assert.throws(() => summaryOf(EJS, [...answer(EJS, GROUNDED), "One more."]), InvalidSummary);
   });
 
   test("Scenario: A package no change has", () => {
     rejected("Update npm-registry-fetch first.", LODASH);
     rejected("It helps @socket.io/component-emitter users.", LODASH);
     assert.equal(accepted("Update lodash first: it is a drop-in, end-to-end fix.", LODASH), "Update lodash first: it is a drop-in, end-to-end fix.");
+  });
+
+  test("a one-word package no change has is rejected", () => {
+    for (const text of ["Update express first.", "Express needs the update too.", "Then update socket.io."]) rejected(text, LODASH);
+  });
+
+  test("a one-word package a change has is accepted", () => {
+    for (const text of ["Update lodash first.", "Lodash needs the update."]) assert.equal(accepted(text, LODASH), text);
+  });
+
+  test("a word a plan does not use is rejected, as it may be a package's name", () => {
+    rejected("Update lodash first, then chalk.", LODASH);
   });
 
   test("the installed version and a CVE alias of an action are its own too", () => {
@@ -113,8 +133,14 @@ describe("Requirement: A summary is plain, short and claims nothing the rules di
   });
 
   test("a line holds at most 200 characters", () => {
-    assert.ok(accepted(`${"b".repeat(199)}.`));
-    rejected(`${"b".repeat(200)}.`);
+    // Plain words, which the plan may use: "a " 99 times and "a." is 200 characters, and "it." makes it 201.
+    assert.ok(accepted(`${"a ".repeat(99)}a.`));
+    rejected(`${"a ".repeat(99)}it.`);
+  });
+
+  test("the limits are the caller's: a line may be longer, or hold more sentences, when it says so", () => {
+    assert.ok(accepted("One. Two. Three.", EJS, { maxLineLength: 200, maxSentences: 3 }));
+    rejected(GROUNDED, EJS, { maxLineLength: 50, maxSentences: 2 });
   });
 
   test("Scenario: Exploit claim", () => {
@@ -125,7 +151,7 @@ describe("Requirement: A summary is plain, short and claims nothing the rules di
 
   test("a report with a malicious action gets no model summary", () => {
     const malicious = report(flatmapStreamViaEventStream());
-    assert.throws(() => Summary.of(malicious, ["Remove flatmap-stream first."]), InvalidSummary);
+    assert.throws(() => summaryOf(malicious, ["Remove flatmap-stream first."]), InvalidSummary);
   });
 });
 

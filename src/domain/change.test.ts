@@ -239,6 +239,24 @@ describe("Requirement: Each change has a difficulty", () => {
   });
 });
 
+describe("each change says where the plan counts it", () => {
+  test("a refresh counts the packages it fixes on every way in, other than malicious ones; another change counts none", () => {
+    const refreshable = (name: string, spec: Parameters<typeof finding>[0] = {}) =>
+      finding({ name, version: "1.2.9", direct: false, ways: [way("nodemon@1.19.4 ^1.19.0", `${name}@1.2.9 ^1.2.7`)], wanted: ["^1.2.7"], ranges: fixedIn("1.2.11"), ...spec });
+    const changes = changesOf([refreshable("fsevents", { malicious: true, severity: Severity.Unrated }), refreshable("minimist"), refreshable("ini"), finding({ name: "qs" })]);
+    assert.deepEqual(changes.map(({ kind, refreshed }) => `${kind} ${refreshed}`), ["refresh 2", "update 0"]);
+  });
+
+  test("a drop-in drops in; one across a major version needs work, unless it is an override, which is blocked as one with no fix is", () => {
+    const changes = changesOf(
+      [finding({ name: "a", version: "1.2.0", ranges: fixedIn("1.9.0") }), finding({ name: "b", ranges: fixedIn("2.0.0") }), finding({ name: "swig", ranges: [AffectedRange.of({})] }), toughCookieViaRequest()],
+      registry(REQUEST_RELEASES),
+    );
+    const where = Object.fromEntries(changes.map(({ name, dropsIn, standing }) => [name, `${dropsIn} ${standing}`]));
+    assert.deepEqual(where, { a: "true none", b: "false needs work", swig: "false no fix", "tough-cookie": "true override" });
+  });
+});
+
 describe("Requirement: Changes are grouped into Do now and This week", () => {
   test("Scenario: High with code changes waits a week", () => {
     const changes = changesOf([
