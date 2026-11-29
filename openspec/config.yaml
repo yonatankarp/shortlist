@@ -29,14 +29,15 @@ context: |
     findings it resolves and the one reason it ranks where it does.
   - Path: how an indirect dependency got in, from a direct dependency, e.g. express → body-parser.
   - Way: one path in per direct dependency that reaches a package, the shortest from it.
-  - Move: what the customer changes to fix Fix first actions: a refresh of package-lock.json, an update
-    of a direct dependency, an override, or a package's own update, remove or replace.
+  - Change: what the customer changes in their project to fix Fix first actions (not an OpenSpec
+    change): a refresh of package-lock.json, an update of a direct dependency, an override, or a package's own
+    update, remove or replace.
   - Difficulty: Remove, Drop-in, May need code changes, or No fix yet.
-  - Do now: malicious, exploited or critical moves, and high drop-ins. This week: the other urgent moves.
+  - Do now: malicious, exploited or critical changes, and high drop-ins. This week: the other urgent changes.
   - Fix first: malicious, exploited, or critical or high in runtime code. Can wait: everything else.
   - Skipped: a lockfile entry or advisory the scan could not use, each with its reason. Logged,
     returned by the API and shown on the page; never silently dropped.
-  - Plan: 1 to 5 short lines built from the report and its moves, which a language model may reword
+  - Plan: 1 to 5 short lines built from the report and its changes, which a language model may reword
     when its lines pass the grounding check. Never read to decide anything.
 
   ## Architecture (hexagonal, as in scan-review)
