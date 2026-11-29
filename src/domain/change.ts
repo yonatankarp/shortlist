@@ -1,5 +1,5 @@
 import { type Hop, packageKey } from "./finding.ts";
-import type { RemediationAction } from "./remediation-action.ts";
+import { type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
 import { Severity } from "./severity.ts";
 import { unreachable } from "./unreachable.ts";
 import { InRange, type SemverVersion, type VersionScheme } from "./version-scheme.ts";
@@ -54,10 +54,11 @@ export abstract class Change<K extends ChangeKind = ChangeKind> {
   readonly from: SemverVersion | undefined;
   readonly to: SemverVersion | undefined;
   readonly items: readonly ChangeItem[]; // in rank order
-  readonly difficulty: Difficulty;
-  readonly group: Group;
+  readonly #scheme: VersionScheme;
+  readonly #urgency: Urgency;
 
-  // The final classes add no fields, so the change is whole, and frozen, when this returns.
+  // The final classes add no fields, so the change is whole, and frozen, when this returns. It stores only what it is
+  // given and calls nothing a final class overrides: difficulty and group ask each kind when they are read.
   protected constructor(kind: K, { key, name, from, to, items }: ChangeFields, scheme: VersionScheme, urgency: Urgency) {
     this.kind = kind;
     this.key = key;
@@ -65,16 +66,19 @@ export abstract class Change<K extends ChangeKind = ChangeKind> {
     this.from = from;
     this.to = to;
     this.items = items;
-    this.difficulty = items.some(({ action }) => action.malicious) ? Difficulty.Remove : this.fixDifficulty(scheme);
-    this.group = this.#groupFor(urgency);
+    this.#scheme = scheme;
+    this.#urgency = urgency;
     Object.freeze(this);
   }
 
-  // Can wait for a Can wait action; else Do now when its top action is alarming or it drops in, else This week.
-  #groupFor(urgency: Urgency): Group {
-    if (urgency === Urgency.CanWait) return Group.CanWait;
-    const { malicious, exploited, severity } = this.top;
-    const now = malicious || exploited || severity === Severity.Critical || this.difficulty === Difficulty.DropIn;
+  get difficulty(): Difficulty {
+    return this.items.some(({ action }) => action.malicious) ? Difficulty.Remove : this.fixDifficulty(this.#scheme);
+  }
+
+  // Can wait for a Can wait action; else Do now when its top action is urgent at critical or it drops in, else This week.
+  get group(): Group {
+    if (this.#urgency === Urgency.CanWait) return Group.CanWait;
+    const now = urgentSeverityOf(this.top) === Severity.Critical || this.difficulty === Difficulty.DropIn;
     return now ? Group.DoNow : Group.ThisWeek;
   }
 
