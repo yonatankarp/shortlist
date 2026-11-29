@@ -172,11 +172,68 @@ export function registryNames(actions: readonly RemediationAction[], scheme: Ver
 }
 
 // Where a walk up a way ends: see Climber.climb.
-type Climb =
-  | { readonly kind: "refresh" }
-  | { readonly kind: "update"; readonly to: SemverVersion }
-  | { readonly kind: "none" }
-  | { readonly kind: "unknown" };
+const ClimbKind = { Refresh: "refresh", Update: "update", None: "none", Unknown: "unknown" } as const;
+type ClimbKind = (typeof ClimbKind)[keyof typeof ClimbKind];
+
+// Like a sealed class, as Change is: one final class per kind, and AnyClimb is every one of them. Made only by
+// Climber.climb, and frozen by each final class's `of`, since UpdateClimb adds a field after this constructor.
+abstract class Climb<K extends ClimbKind = ClimbKind> {
+  readonly kind: K;
+
+  protected constructor(kind: K) {
+    this.kind = kind;
+  }
+}
+
+// The way refreshes: its ranges already admit the fix, or the installed release of its direct dependency brings it.
+class RefreshClimb extends Climb<typeof ClimbKind.Refresh> {
+  private constructor() {
+    super(ClimbKind.Refresh);
+  }
+
+  static of(): RefreshClimb {
+    return Object.freeze(new RefreshClimb());
+  }
+}
+
+// The way's direct dependency updates to `to`, its first release that brings the fix.
+class UpdateClimb extends Climb<typeof ClimbKind.Update> {
+  readonly to: SemverVersion;
+
+  private constructor(to: SemverVersion) {
+    super(ClimbKind.Update);
+    this.to = to;
+  }
+
+  static of(to: SemverVersion): UpdateClimb {
+    return Object.freeze(new UpdateClimb(to));
+  }
+}
+
+// No release of the way's direct dependency brings the fix.
+class NoneClimb extends Climb<typeof ClimbKind.None> {
+  private constructor() {
+    super(ClimbKind.None);
+  }
+
+  static of(): NoneClimb {
+    return Object.freeze(new NoneClimb());
+  }
+}
+
+// The walk cannot tell.
+class UnknownClimb extends Climb<typeof ClimbKind.Unknown> {
+  private constructor() {
+    super(ClimbKind.Unknown);
+  }
+
+  static of(): UnknownClimb {
+    return Object.freeze(new UnknownClimb());
+  }
+}
+
+// Every kind of climb. A switch over it whose default takes `never` stops compiling when a kind is added.
+type AnyClimb = RefreshClimb | UpdateClimb | NoneClimb | UnknownClimb;
 
 // Whether a release of a way's direct dependency brings the fix: yes, no, or unknown when the walk cannot tell.
 const BringsFix = { Yes: "yes", No: "no", Unknown: "unknown" } as const;
@@ -202,18 +259,18 @@ class Climber {
   // package in: a refresh when it is the installed one, an update to it otherwise, none when no release does, and
   // unknown when the walk cannot tell.
   // A release it cannot tell for is passed over: a later one that surely brings the fix is still the right advice.
-  climb(way: readonly Hop[], target: SemverVersion): Climb {
-    if (this.#isRefreshAlready(way, target)) return { kind: "refresh" };
+  climb(way: readonly Hop[], target: SemverVersion): AnyClimb {
+    if (this.#isRefreshAlready(way, target)) return RefreshClimb.of();
     const start = this.#startOf(way);
-    if (!start) return { kind: "unknown" };
+    if (!start) return UnknownClimb.of();
     const below = way.slice(1);
     const candidates = this.#candidatesAbove(start.installed, start.listed);
     const fixing = candidates.find((release) => this.#bringsFix(release, below, target) === BringsFix.Yes);
     if (fixing) {
-      return this.#isInstalled(fixing, start.installed) ? { kind: "refresh" } : { kind: "update", to: fixing.version };
+      return this.#isInstalled(fixing, start.installed) ? RefreshClimb.of() : UpdateClimb.of(fixing.version);
     }
     const unsure = candidates.some((release) => this.#bringsFix(release, below, target) === BringsFix.Unknown);
-    return unsure ? { kind: "unknown" } : { kind: "none" };
+    return unsure ? UnknownClimb.of() : NoneClimb.of();
   }
 
   // The range the package's own parent declares already admits the target.
@@ -329,19 +386,19 @@ function changeFor(
   action: RemediationAction,
   to: SemverVersion,
   way: readonly Hop[],
-  climbed: Climb,
+  climbed: AnyClimb,
   actions: readonly RemediationAction[],
 ): Share {
   const top = way[0] as Hop;
   const paths = [namesOf(way)];
   switch (climbed.kind) {
-    case "unknown":
+    case ClimbKind.Unknown:
       return packageShare(action, paths);
-    case "refresh":
+    case ClimbKind.Refresh:
       return refresh(paths);
-    case "update":
+    case ClimbKind.Update:
       return update(top.name, top.version, climbed.to, paths);
-    case "none": {
+    case ClimbKind.None: {
       // No release of the direct dependency brings the fix: a package change when it has no fix either, else an
       // override.
       const noFix = actions.find((other) => other.direct && other.name === top.name && !other.to);
