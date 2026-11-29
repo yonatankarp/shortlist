@@ -1,12 +1,10 @@
 // Hand-written fakes for the application tests: no mocking library, no network.
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import type {
-  AdvisoryMatch,
   AdvisorySource,
   DependencyAdvisories,
   ExploitedCatalog,
   IdGenerator,
-  LockfileContents,
   LockfileSource,
   Logger,
   PackageRegistry,
@@ -15,12 +13,14 @@ import type {
 } from "../src/application/ports.ts";
 import { ScanRunner } from "../src/application/scan-runner.ts";
 import { ScanService } from "../src/application/scan-service.ts";
-import type { Dependency, Hop } from "../src/domain/finding.ts";
+import type { AdvisoryMatch, Dependency, Hop } from "../src/domain/finding.ts";
 import type { Releases } from "../src/domain/change.ts";
+import { LockfileContents } from "../src/domain/lockfile.ts";
+import { MAX_REGISTRY_NAMES } from "../src/domain/prioritize.ts";
 import { type AnyScan, type CompletedScan, type FailedScan, ScanKind } from "../src/domain/scan.ts";
 import { ScanId } from "../src/domain/scan-id.ts";
 import type { ScanReport } from "../src/domain/scan-report.ts";
-import type { SummaryLimits } from "../src/domain/summary.ts";
+import { SUMMARY_LIMITS, type SummaryLimits } from "../src/domain/summary.ts";
 import { v } from "./domain-support.ts";
 
 export function dependency(name: string, version: string, { direct = true, dev = false, path = [] as string[], otherWays = 0, ways = [] as Hop[][], wanted = [] as string[] } = {}): Dependency {
@@ -28,7 +28,7 @@ export function dependency(name: string, version: string, { direct = true, dev =
 }
 
 export function lockfile(...dependencies: Dependency[]): LockfileContents {
-  return { dependencies, skipped: [] };
+  return LockfileContents.of({ dependencies, skipped: [] });
 }
 
 type Answer<T> = T | (() => Promise<T>);
@@ -159,6 +159,7 @@ type Setup = {
   catalog?: ExploitedCatalog;
   registry?: PackageRegistry;
   summarizer?: Summarizer;
+  maxRegistryNames?: number;
   summaryLimits?: SummaryLimits;
 };
 
@@ -168,11 +169,12 @@ export function setup({
   catalog = new FakeCatalog(),
   registry = new FakeRegistry(),
   summarizer,
-  summaryLimits,
+  maxRegistryNames = MAX_REGISTRY_NAMES,
+  summaryLimits = SUMMARY_LIMITS,
 }: Setup = {}) {
   const scans = new FakeScanRepository();
   const logger = new RecordingLogger();
-  const runner = new ScanRunner({ scans, lockfiles, advisories, catalog, registry, summarizer, scheme: npmVersionScheme, logger, summaryLimits });
+  const runner = new ScanRunner({ scans, lockfiles, advisories, catalog, registry, summarizer, scheme: npmVersionScheme, logger, maxRegistryNames, summaryLimits });
   const service = new ScanService({ scans, runner, ids: new SequentialIds() });
   return { service, scans, logger };
 }
