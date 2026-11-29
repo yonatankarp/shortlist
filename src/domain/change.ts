@@ -1,5 +1,5 @@
 import { type Hop, packageKey } from "./finding.ts";
-import type { RemediationAction } from "./remediation-action.ts";
+import { type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
 import { Severity } from "./severity.ts";
 import { unreachable } from "./unreachable.ts";
 import { InRange, type SemverVersion, type VersionScheme } from "./version-scheme.ts";
@@ -70,11 +70,10 @@ export abstract class Change<K extends ChangeKind = ChangeKind> {
     Object.freeze(this);
   }
 
-  // Can wait for a Can wait action; else Do now when its top action is alarming or it drops in, else This week.
+  // Can wait for a Can wait action; else Do now when its top action is urgent at critical or it drops in, else This week.
   #groupFor(urgency: Urgency): Group {
     if (urgency === Urgency.CanWait) return Group.CanWait;
-    const { malicious, exploited, severity } = this.top;
-    const now = malicious || exploited || severity === Severity.Critical || this.difficulty === Difficulty.DropIn;
+    const now = urgentSeverityOf(this.top) === Severity.Critical || this.difficulty === Difficulty.DropIn;
     return now ? Group.DoNow : Group.ThisWeek;
   }
 

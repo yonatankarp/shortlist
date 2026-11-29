@@ -1,8 +1,8 @@
 import { type Dependency, type Finding, packageKey } from "./finding.ts";
 import { planChanges, type Releases, Urgency } from "./change.ts";
-import type { RemediationAction } from "./remediation-action.ts";
+import { type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
 import { ScanReport } from "./scan-report.ts";
-import { mostSevere, Severity, severityRank } from "./severity.ts";
+import { mostSevere, severityRank } from "./severity.ts";
 import type { Skipped } from "./skipped.ts";
 import { upgradeTarget } from "./upgrade-target.ts";
 import { compareText, type VersionScheme } from "./version-scheme.ts";
@@ -71,12 +71,7 @@ function byRank(scheme: VersionScheme): (a: RemediationAction, b: RemediationAct
   };
 }
 
-const isCriticalOrHigh = (severity: Severity) => severity === Severity.Critical || severity === Severity.High;
-
-// Malicious and exploited stay urgent even when development only: development tools run in CI next to secrets.
-function isFixFirst(action: RemediationAction): boolean {
-  return action.malicious || action.exploited || (!action.dev && isCriticalOrHigh(action.severity));
-}
+const isFixFirst = (action: RemediationAction): boolean => urgentSeverityOf(action) !== undefined;
 
 // A scan's actions, each list in rank order.
 export type Ranked = {
@@ -92,14 +87,14 @@ export function rankActions(findings: readonly Finding[], scheme: VersionScheme)
   return { fixFirst: ranked.filter(isFixFirst), canWait: ranked.filter((action) => !isFixFirst(action)) };
 }
 
-// The review of ranked actions: their changes, and what the scan checked and skipped. Without the registry's
-// releases, every nested action a refresh does not fix is a package change.
+// The review of ranked actions: their changes, and what the scan checked and skipped. An empty `releases` means
+// the registry couldn't be read, so every nested action a refresh does not fix is a package change.
 export function reportOf(
   { fixFirst, canWait }: Ranked,
   packagesChecked: number,
   skipped: readonly Skipped[],
   scheme: VersionScheme,
-  releases: Releases = new Map(),
+  releases: Releases,
 ): ScanReport {
   return ScanReport.of({
     fixFirst,
@@ -111,13 +106,14 @@ export function reportOf(
   });
 }
 
-// Ranks the findings and reviews them at once, for a caller that has the releases up front.
+// Ranks the findings and reviews them at once, for a caller that has the releases up front. An empty `releases`
+// means the registry couldn't be read, as for reportOf.
 export function prioritize(
   findings: readonly Finding[],
   packagesChecked: number,
   skipped: readonly Skipped[],
   scheme: VersionScheme,
-  releases: Releases = new Map(),
+  releases: Releases,
 ): ScanReport {
   return reportOf(rankActions(findings, scheme), packagesChecked, skipped, scheme, releases);
 }

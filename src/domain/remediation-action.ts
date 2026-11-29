@@ -1,5 +1,5 @@
 import type { Advisory, Hop } from "./finding.ts";
-import type { Severity } from "./severity.ts";
+import { Severity } from "./severity.ts";
 import type { SemverVersion } from "./version-scheme.ts";
 
 // Updating one installed package version to the lowest fixed version no fixable advisory affects, or, for a
@@ -28,6 +28,18 @@ export const advisoriesOf = ({ advisoriesResolved, unfixed }: RemediationAction)
   ...advisoriesResolved,
   ...unfixed,
 ];
+
+// The severity an action is urgent at.
+export type UrgentSeverity = typeof Severity.Critical | typeof Severity.High;
+
+// The one urgency rule, behind Fix first, the verdict and the critical advisories waiting: the severity an action is
+// urgent at, or undefined when it can wait. Malicious and exploited are critical even when development only:
+// development tools run in CI next to secrets. Otherwise only a critical or high advisory in runtime code is urgent.
+export function urgentSeverityOf({ malicious, exploited, dev, severity }: RemediationAction): UrgentSeverity | undefined {
+  if (malicious || exploited) return Severity.Critical;
+  if (dev) return undefined;
+  return severity === Severity.Critical || severity === Severity.High ? severity : undefined;
+}
 
 export const Reason = {
   Malicious: "malicious",
