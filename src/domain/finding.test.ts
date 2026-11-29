@@ -76,11 +76,9 @@ describe("Requirement: Not affecting is a checked answer, not a skip", () => {
 });
 
 describe("Requirement: Exploited status comes from KEV", () => {
-  test("an advisory none of whose CVE aliases the catalog lists is not exploited", () => {
-    for (const cveAliases of [[], ["CVE-2021-0001"]]) {
-      const finding = Finding.affecting(JQUERY, matchOf(cveAliases), new Set(["CVE-2020-11023"]), npmVersionScheme);
-      assert.equal(finding?.advisory.exploited, false, cveAliases.join());
-    }
+  test("an advisory is exploited when one of its CVE aliases is in the catalog, and only then", () => {
+    const exploited = (cveAliases: string[]) => Finding.affecting(JQUERY, matchOf(cveAliases), new Set(["CVE-2020-11023"]), npmVersionScheme)?.advisory.exploited;
+    assert.deepEqual([[], ["CVE-2021-0001"], ["CVE-2021-0001", "CVE-2020-11023"]].map(exploited), [false, false, true]);
   });
 });
 
