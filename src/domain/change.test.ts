@@ -67,10 +67,10 @@ describe("Requirement: Fix first actions become changes", () => {
 
 describe("Requirement: An indirect action climbs its ways", () => {
   test("Scenario: Parent upgrade", () => {
-    const moves = changesOf([BSON], registry(MONGODB_RELEASES));
-    assert.deepEqual(moves.map(line), ["update mongodb 3.1.1 → 3.1.3: bson"]);
-    assert.deepEqual(moves[0]?.items[0]?.paths, [["mongodb", "mongodb-core", "bson"]]);
-    assert.equal(moves[0]?.difficulty, Difficulty.DropIn);
+    const changes = changesOf([BSON], registry(MONGODB_RELEASES));
+    assert.deepEqual(changes.map(line), ["update mongodb 3.1.1 → 3.1.3: bson"]);
+    assert.deepEqual(changes[0]?.items[0]?.paths, [["mongodb", "mongodb-core", "bson"]]);
+    assert.equal(changes[0]?.difficulty, Difficulty.DropIn);
   });
 
   test("the registry is asked only for the names on the ways of actions a refresh does not fix", () => {
@@ -98,13 +98,13 @@ describe("Requirement: An indirect action climbs its ways", () => {
   });
 
   test("Scenario: Override fallback", () => {
-    const [move] = changesOf([toughCookieViaRequest()], registry(REQUEST_RELEASES));
-    assert.equal(line(move!), "override tough-cookie 2.4.3 → 4.1.3: tough-cookie");
-    assert.deepEqual(move!.items[0]!.paths, [["request", "tough-cookie"]], "the path names the direct dependency that has no fix yet");
-    assert.equal(move!.difficulty, Difficulty.CodeChanges);
+    const [change] = changesOf([toughCookieViaRequest()], registry(REQUEST_RELEASES));
+    assert.equal(line(change!), "override tough-cookie 2.4.3 → 4.1.3: tough-cookie");
+    assert.deepEqual(change!.items[0]!.paths, [["request", "tough-cookie"]], "the path names the direct dependency that has no fix yet");
+    assert.equal(change!.difficulty, Difficulty.CodeChanges);
   });
 
-  test("an override under a direct package with no fix at all folds into its Replace move", () => {
+  test("an override under a direct package with no fix at all folds into its Replace change", () => {
     const swig = finding({ name: "swig", version: "1.4.2", id: "GHSA-swig", ranges: [AffectedRange.of({})] });
     const uglify = finding({ name: "uglify-js", version: "2.4.24", direct: false, ways: [way("swig@1.4.2 ^1.4.2", "uglify-js@2.4.24 ~2.4.10")], wanted: ["~2.4.10"], ranges: fixedIn("2.6.0") });
     const releases = registry({ swig: { "1.4.2": { "uglify-js": "~2.4.10" } }, "uglify-js": { "2.4.24": {}, "2.6.0": {} } });
@@ -117,7 +117,7 @@ describe("Requirement: An indirect action climbs its ways", () => {
     assert.deepEqual(changes[0]?.items[0]?.paths, [["mongodb", "mongodb-core", "bson"]]);
   });
 
-  test("a range the walk cannot read, a skipped entry on the way, or a name the registry left out makes that way the package's own move", () => {
+  test("a range the walk cannot read, a skipped entry on the way, or a name the registry left out makes that way a package change", () => {
     const cases = [
       way("mongodb@3.1.1 ^3.1.0", "mongodb-core@3.1.0 npm:mongodb-core@3.1.0", "bson@1.0.9 ~1.0.4"),
       way("mongodb@- github:org/mongodb", "mongodb-core@3.1.0 3.1.0", "bson@1.0.9 ~1.0.4"),
@@ -160,7 +160,7 @@ describe("Requirement: An indirect action climbs its ways", () => {
     assert.deepEqual(changesOf([BSON], dropped).map(line), ["update mongodb 3.1.1 → 3.1.2: bson"]);
   });
 
-  test("a way of one hop, or a hop with no declared range, is the package's own move", () => {
+  test("a way of one hop, or a hop with no declared range, is a package change", () => {
     const cases = [way("bson@1.0.9 ~1.0.4"), way("mongodb@3.1.1 ^3.1.0", "mongodb-core@3.1.0", "bson@1.0.9 ~1.0.4")];
     for (const ways of cases) {
       const bson = bsonViaMongodb({ ways: [ways] });
@@ -168,24 +168,24 @@ describe("Requirement: An indirect action climbs its ways", () => {
     }
   });
 
-  test("a way the walk cannot tell for is the package's own move, and its other ways still climb", () => {
+  test("a way the walk cannot tell for is a package change, and its other ways still climb", () => {
     const bson = bsonViaMongodb({
       ways: [way("mongodb@3.1.1 ^3.1.0", "mongodb-core@3.1.0 3.1.0", "bson@1.0.9 ~1.0.4"), way("vendored@- file:vendor/vendored.tgz", "bson@1.0.9 ~1.0.4")],
     });
-    const moves = changesOf([bson], registry(MONGODB_RELEASES));
-    assert.deepEqual(moves.map(line), ["update mongodb 3.1.1 → 3.1.3: bson", "package bson 1.0.9 → 1.1.4: bson"]);
-    assert.deepEqual(moves[1]?.items[0]?.paths, [["vendored", "bson"]]);
+    const changes = changesOf([bson], registry(MONGODB_RELEASES));
+    assert.deepEqual(changes.map(line), ["update mongodb 3.1.1 → 3.1.3: bson", "package bson 1.0.9 → 1.1.4: bson"]);
+    assert.deepEqual(changes[1]?.items[0]?.paths, [["vendored", "bson"]]);
   });
 });
 
-describe("Requirement: Moves merge by what they change", () => {
+describe("Requirement: Changes merge by what they change", () => {
   test("Scenario: Folding", () => {
     const mongodb = finding({ name: "mongodb", version: "3.1.1", severity: Severity.High, ranges: fixedIn("3.1.13") });
-    const moves = changesOf([BSON, mongodb], registry(MONGODB_RELEASES));
-    assert.deepEqual(moves.map(line), ["update mongodb 3.1.1 → 3.1.13: bson, mongodb"]);
+    const changes = changesOf([BSON, mongodb], registry(MONGODB_RELEASES));
+    assert.deepEqual(changes.map(line), ["update mongodb 3.1.1 → 3.1.13: bson, mongodb"]);
   });
 
-  test("updates of the same direct dependency merge into one move with the highest target", () => {
+  test("updates of the same direct dependency merge into one change with the highest target", () => {
     const debug = finding({ name: "debug", version: "2.2.0", direct: false, ways: [way("mocha@3.5.3 ^3.0.0", "debug@2.2.0 2.2.0")], wanted: ["2.2.0"], ranges: fixedIn("2.6.9") });
     const ms = finding({ name: "ms", version: "0.7.1", direct: false, ways: [way("mocha@3.5.3 ^3.0.0", "debug@2.2.0 2.2.0", "ms@0.7.1 0.7.1")], wanted: ["0.7.1"], ranges: fixedIn("2.0.0") });
     const releases = registry({
@@ -193,9 +193,9 @@ describe("Requirement: Moves merge by what they change", () => {
       debug: { "2.2.0": { ms: "0.7.1" }, "3.0.0": { ms: "0.7.1" }, "3.1.0": { ms: "2.0.0" } },
       ms: { "0.7.1": {}, "2.0.0": {} },
     });
-    const moves = changesOf([debug, ms], releases);
-    assert.deepEqual(moves.map(line), ["update mocha 3.5.3 → 4.1.0: debug, ms"]);
-    assert.equal(moves[0]?.difficulty, Difficulty.CodeChanges);
+    const changes = changesOf([debug, ms], releases);
+    assert.deepEqual(changes.map(line), ["update mocha 3.5.3 → 4.1.0: debug, ms"]);
+    assert.equal(changes[0]?.difficulty, Difficulty.CodeChanges);
   });
 
   test("Scenario: Several ways", () => {
@@ -213,13 +213,13 @@ describe("Requirement: Moves merge by what they change", () => {
       nodemon: { "1.19.4": { minimist: "~0.0.1" }, "2.0.0": {} },
       minimist: { "0.0.10": {}, "0.2.4": {} },
     });
-    const moves = changesOf([minimist], releases);
-    assert.deepEqual(moves.map(line).sort(), ["update forever 3.0.0 → 3.0.1: minimist", "update nodemon 1.19.4 → 2.0.0: minimist"]);
-    assert.deepEqual(moves.map((move) => move.items[0]?.paths).sort(), [[["forever", "minimist"]], [["nodemon", "minimist"]]]);
+    const changes = changesOf([minimist], releases);
+    assert.deepEqual(changes.map(line).sort(), ["update forever 3.0.0 → 3.0.1: minimist", "update nodemon 1.19.4 → 2.0.0: minimist"]);
+    assert.deepEqual(changes.map((change) => change.items[0]?.paths).sort(), [[["forever", "minimist"]], [["nodemon", "minimist"]]]);
   });
 });
 
-describe("Requirement: Each move has a difficulty", () => {
+describe("Requirement: Each change has a difficulty", () => {
   test("Scenario: Major parent upgrade", () => {
     const braces = finding({ name: "braces", version: "2.3.2", direct: false, ways: [way("nodemon@1.19.4 ^1.19.0", "braces@2.3.2 ^2.3.1")], wanted: ["^2.3.1"], ranges: fixedIn("3.0.3") });
     const releases = registry({ nodemon: { "1.19.4": { braces: "^2.3.1" }, "2.0.0": { braces: "~3.0.2" } }, braces: { "2.3.2": {}, "3.0.3": {} } });
@@ -264,17 +264,17 @@ describe("Requirement: Changes are grouped into Do now and This week", () => {
     );
   });
 
-  test("a move's risk is its highest-ranked action, which comes first", () => {
+  test("a change's risk is its highest-ranked action, which comes first", () => {
     const mongodb = finding({ name: "mongodb", version: "3.1.1", severity: Severity.High, ranges: fixedIn("3.1.13") });
-    const [move] = changesOf([BSON, mongodb], registry(MONGODB_RELEASES));
-    assert.equal(move?.top.name, "bson");
-    assert.equal(move?.group, Group.DoNow);
+    const [change] = changesOf([BSON, mongodb], registry(MONGODB_RELEASES));
+    assert.equal(change?.top.name, "bson");
+    assert.equal(change?.group, Group.DoNow);
   });
 
-  test("moves are immutable", () => {
-    const [move] = changesOf([BSON], registry(MONGODB_RELEASES));
-    assert.ok(Object.isFrozen(move) && Object.isFrozen(move?.items) && Object.isFrozen(move?.items[0]));
-    assert.equal(move?.kind, ChangeKind.Update);
+  test("changes are immutable", () => {
+    const [change] = changesOf([BSON], registry(MONGODB_RELEASES));
+    assert.ok(Object.isFrozen(change) && Object.isFrozen(change?.items) && Object.isFrozen(change?.items[0]));
+    assert.equal(change?.kind, ChangeKind.Update);
   });
 });
 
@@ -293,20 +293,20 @@ describe("Requirement: Can wait counts updates too", () => {
   });
 });
 
-describe("the kinds of move are a closed set", () => {
-  test("each move is made as the class of its kind", () => {
+describe("the kinds of change are a closed set", () => {
+  test("each change is made as the class of its kind", () => {
     const CLASS_OF: Readonly<Record<ChangeKind, Function>> = {
       [ChangeKind.Refresh]: RefreshChange,
       [ChangeKind.Update]: UpdateChange,
       [ChangeKind.Override]: OverrideChange,
       [ChangeKind.Package]: PackageChange,
     };
-    const moves = [...changesOf([finding({ name: "qs" }), minimistViaMkdirpAndRc(), toughCookieViaRequest()], registry(REQUEST_RELEASES)), ...changesOf([BSON])];
-    assert.deepEqual(moves.map(({ kind }) => kind).sort(), Object.values(ChangeKind).sort(), "one move of every kind");
-    for (const move of moves) assert.ok(move instanceof CLASS_OF[move.kind], `${move.kind} is made as its own class`);
+    const changes = [...changesOf([finding({ name: "qs" }), minimistViaMkdirpAndRc(), toughCookieViaRequest()], registry(REQUEST_RELEASES)), ...changesOf([BSON])];
+    assert.deepEqual(changes.map(({ kind }) => kind).sort(), Object.values(ChangeKind).sort(), "one change of every kind");
+    for (const change of changes) assert.ok(change instanceof CLASS_OF[change.kind], `${change.kind} is made as its own class`);
   });
 
-  test("a switch over a move that leaves out a kind does not compile", () => {
+  test("a switch over a change that leaves out a kind does not compile", () => {
     // Typecheck proves this one: the directive fails the build if the left-out kind ever stops being an error.
     const word = (change: AnyChange): string => {
       switch (change.kind) {

@@ -285,8 +285,8 @@ class Climber {
   }
 }
 
-// One action's share of a move: the move it needs, keyed by what that move changes, and the paths in it the move
-// covers.
+// One action's share of a change: the change it needs, keyed by what that change touches, and the paths in it
+// the change covers.
 type Share = Omit<ChangeFields, "items"> & {
   readonly make: MakeChange;
   readonly paths: string[][];
@@ -313,7 +313,7 @@ const override = ({ name, from }: RemediationAction, to: SemverVersion, paths: s
   paths,
 });
 
-// Its own move: to remove or replace it, or its own update when the walk could not tell; a nested package with no
+// A package change: to remove or replace it, or its own update when the walk could not tell; a nested package with no
 // fix under it rides along.
 const packageChange = ({ name, from, to }: RemediationAction, paths: string[][]): Share => ({
   key: `package ${packageKey({ name, version: from })}`,
@@ -324,8 +324,8 @@ const packageChange = ({ name, from, to }: RemediationAction, paths: string[][])
   paths,
 });
 
-// The move that fixes `action` on one way in, from what npm's resolution of that way can do.
-function moveFor(
+// The change that fixes `action` on one way in, from what npm's resolution of that way can do.
+function changeFor(
   action: RemediationAction,
   to: SemverVersion,
   way: readonly Hop[],
@@ -342,7 +342,8 @@ function moveFor(
     case "update":
       return update(top.name, top.version, climbed.to, paths);
     case "none": {
-      // No release of the direct dependency brings the fix: its own move when it has no fix either, else an override.
+      // No release of the direct dependency brings the fix: a package change when it has no fix either, else an
+      // override.
       const noFix = actions.find((other) => other.direct && other.name === top.name && !other.to);
       return noFix ? packageChange(noFix, paths) : override(action, to, paths);
     }
@@ -351,7 +352,7 @@ function moveFor(
   }
 }
 
-// The moves one action needs, in order.
+// The changes one action needs, in order.
 function sharesOf(
   action: RemediationAction,
   actions: readonly RemediationAction[],
@@ -363,7 +364,7 @@ function sharesOf(
   if (action.direct) return [update(action.name, action.from, to, [])];
   if (isRefresh(action, scheme)) return [refresh(ways.map(namesOf))];
   if (ways.length === 0) return [packageChange(action, [])];
-  return ways.map((way) => moveFor(action, to, way, climber.climb(way, to), actions));
+  return ways.map((way) => changeFor(action, to, way, climber.climb(way, to), actions));
 }
 
 // A change taking shape: the shares with one key, merged.

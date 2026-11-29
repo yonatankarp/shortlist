@@ -39,7 +39,7 @@ export const MONGODB_RELEASES = {
 
 // tough-cookie 2.4.3 and its prototype pollution, through request 2.88.0; request's last release asks for ~2.5.0, so the
 // fix, 4.1.3, needs an override.
-export const toughCookieViaRequest = (changes: FindingSpec = {}): Finding =>
+export const toughCookieViaRequest = (variant: FindingSpec = {}): Finding =>
   finding({
     name: "tough-cookie",
     version: "2.4.3",
@@ -50,7 +50,7 @@ export const toughCookieViaRequest = (changes: FindingSpec = {}): Finding =>
     ways: [way("request@2.88.0 ^2.88.0", "tough-cookie@2.4.3 ~2.4.3")],
     wanted: ["~2.4.3"],
     ranges: fixedIn("4.1.3"),
-    ...changes,
+    ...variant,
   });
 
 // request's releases from 2.88.0 to its last, 2.88.2, none of which allows tough-cookie 4.1.3.
