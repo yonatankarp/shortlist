@@ -41,6 +41,9 @@ export type Advisory = {
   readonly malicious: boolean; // a malicious-package record, decided by the adapter from the source's own format
 };
 
+// An advisory as its source lists it, with its ranges for one package. Whether it is exploited is the catalog's to say.
+export type AdvisoryMatch = Omit<Advisory, "exploited"> & { readonly ranges: readonly AffectedRange[] };
+
 // A range ends before a fixed version, at a last affected version, or not at all; never at both.
 type RangeBounds = { readonly introduced?: SemverVersion } & (
   | { readonly fixed: SemverVersion; readonly lastAffected?: never }
@@ -72,6 +75,9 @@ export class AffectedRange {
   }
 }
 
+const affects = (ranges: readonly AffectedRange[], version: SemverVersion, scheme: VersionScheme): boolean =>
+  ranges.some((range) => range.contains(version, scheme));
+
 // An Advisory that affects a Dependency, with the advisory's affected ranges for that package. One of
 // them always contains the installed version. It keeps copies of what it is given, so a caller cannot
 // change it afterwards.
@@ -92,7 +98,7 @@ export class Finding {
     scheme: VersionScheme,
   ): Finding {
     // A stray advisory would otherwise count as resolved or unfixed, and could set the verdict.
-    if (!ranges.some((range) => range.contains(dependency.version, scheme))) {
+    if (!affects(ranges, dependency.version, scheme)) {
       throw new InvalidFinding(
         `${advisory.id} does not affect ${packageKey(dependency)}: none of its ranges contains that version.`,
       );
@@ -107,5 +113,18 @@ export class Finding {
       { ...advisory, cveAliases: [...advisory.cveAliases], cweIds: [...advisory.cweIds] },
       [...ranges],
     );
+  }
+
+  // The finding of a matched advisory, exploited when one of its CVE aliases is in the catalog; none when no range of
+  // it holds the installed version, which was checked and is not affected.
+  static affecting(
+    dependency: Dependency,
+    { ranges, ...advisory }: AdvisoryMatch,
+    exploited: ReadonlySet<string>,
+    scheme: VersionScheme,
+  ): Finding | undefined {
+    if (!affects(ranges, dependency.version, scheme)) return undefined;
+    const isExploited = advisory.cveAliases.some((cve) => exploited.has(cve));
+    return Finding.of({ dependency, advisory: { ...advisory, exploited: isExploited }, ranges }, scheme);
   }
 }

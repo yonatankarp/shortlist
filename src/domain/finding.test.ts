@@ -64,6 +64,24 @@ describe("Finding", () => {
   });
 });
 
+const JQUERY = { name: "jquery", version: v("3.4.1"), direct: true, dev: false, path: [], otherWays: 0, ways: [], wanted: [] };
+const matchOf = (cveAliases: string[], ranges = [AffectedRange.of({})]) =>
+  ({ id: "GHSA-1", cveAliases, cweIds: [], summary: "XSS", severity: Severity.Moderate, malicious: false, ranges });
+
+describe("Requirement: Not affecting is a checked answer, not a skip", () => {
+  test("Finding.affecting answers none when no range holds the installed version", () => {
+    const fixedBefore = [AffectedRange.of({ fixed: v("3.4.0") })];
+    assert.equal(Finding.affecting(JQUERY, matchOf([], fixedBefore), new Set(), npmVersionScheme), undefined);
+  });
+});
+
+describe("Requirement: Exploited status comes from KEV", () => {
+  test("an advisory is exploited when one of its CVE aliases is in the catalog, and only then", () => {
+    const exploited = (cveAliases: string[]) => Finding.affecting(JQUERY, matchOf(cveAliases), new Set(["CVE-2020-11023"]), npmVersionScheme)?.advisory.exploited;
+    assert.deepEqual([[], ["CVE-2021-0001"], ["CVE-2021-0001", "CVE-2020-11023"]].map(exploited), [false, false, true]);
+  });
+});
+
 describe("Requirement: An upgrade targets the lowest version no fixable advisory affects", () => {
   test("Scenario: Advisory that does not affect the installed version", () => {
     for (const ranges of [[AffectedRange.of({ fixed: v("4.17.21") })], []]) {

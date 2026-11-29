@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { skip, SkippedKind } from "./skipped.ts";
+import { firstCauses, skip, SkippedKind } from "./skipped.ts";
 
 describe("Requirement: Whatever is skipped is logged and explained", () => {
   test("each kind gives its reason", () => {
@@ -19,6 +19,17 @@ describe("Requirement: Whatever is skipped is logged and explained", () => {
 
   test("Scenario: Version that cannot be checked", () => {
     assert.equal(skip(SkippedKind.InvalidVersion, "left-pad", "github:user/repo").reason, "version `github:user/repo` isn't a version number we can check");
+  });
+
+  test("a skipped advisory is listed once, in the order first seen, under its first cause", () => {
+    const skipped = firstCauses([
+      { id: "GHSA-lost", kind: SkippedKind.RangeNotRead },
+      { id: "GHSA-gone", kind: SkippedKind.Withdrawn },
+      { id: "GHSA-lost", kind: SkippedKind.NoReadableRange },
+      { id: "GHSA-gone", kind: SkippedKind.Withdrawn },
+    ]);
+    assert.deepEqual(skipped, [skip(SkippedKind.NoReadableRange, "GHSA-lost"), skip(SkippedKind.Withdrawn, "GHSA-gone")]);
+    assert.ok(Object.isFrozen(skipped));
   });
 
   test("each item keeps its kind and what it is", () => {

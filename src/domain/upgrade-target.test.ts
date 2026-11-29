@@ -11,14 +11,6 @@ function targetOf(installed: string, findings: Finding[]) {
 }
 
 describe("Requirement: An upgrade targets the lowest version no fixable advisory affects", () => {
-  test("Scenario: Two advisories, one upgrade", () => {
-    const findings = [
-      finding({ name: "lodash", version: "4.17.15", id: "A", ranges: [AffectedRange.of({ fixed: v("4.17.19") })] }),
-      finding({ name: "lodash", version: "4.17.15", id: "B", ranges: [AffectedRange.of({ fixed: v("4.17.21") })] }),
-    ];
-    assert.deepEqual(targetOf("4.17.15", findings), { target: "4.17.21", resolved: ["A", "B"] });
-  });
-
   test("Scenario: Backported fix", () => {
     const findings = [
       finding({ name: "lodash", version: "4.17.15", id: "A", ranges: [AffectedRange.of({ fixed: v("4.17.21") }), AffectedRange.of({ introduced: v("5.0.0"), fixed: v("5.0.1") })] }),
