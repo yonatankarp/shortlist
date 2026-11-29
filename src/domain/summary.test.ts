@@ -163,9 +163,10 @@ describe("Requirement: A summary is plain, short and claims nothing the rules di
     assert.equal(accepted(text, report(ejsTemplateInjection({ exploited: true }))), text);
   });
 
-  test("a report with a malicious action gets no model summary", () => {
+  test("a malicious or clean report gets no model summary", () => {
     const malicious = report(flatmapStreamViaEventStream());
     assert.throws(() => summaryOf(malicious, ["Remove flatmap-stream first."]), InvalidSummary);
+    assert.throws(() => summaryOf(report(), ["Nothing was found."]), InvalidSummary);
   });
 });
 

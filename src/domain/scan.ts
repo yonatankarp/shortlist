@@ -1,3 +1,4 @@
+import type { AnyFailure } from "./failure.ts";
 import type { RepoRef } from "./repo-ref.ts";
 import type { ScanId } from "./scan-id.ts";
 import type { ScanReport } from "./scan-report.ts";
@@ -75,8 +76,8 @@ export class QueuedScan extends Scan<typeof ScanKind.Queued> {
     return new RunningScan(SEALED, this, ScanStep.ReadingLockfile);
   }
 
-  fail(reason: string): FailedScan {
-    return new FailedScan(SEALED, this, reason, NotStarted);
+  fail(failure: AnyFailure): FailedScan {
+    return new FailedScan(SEALED, this, failure, NotStarted);
   }
 }
 
@@ -106,8 +107,8 @@ export class RunningScan extends Scan<typeof ScanKind.Running> {
     return new CompletedScan(SEALED, this, this.step, report, summary);
   }
 
-  fail(reason: string): FailedScan {
-    return new FailedScan(SEALED, this, reason, this.step);
+  fail(failure: AnyFailure): FailedScan {
+    return new FailedScan(SEALED, this, failure, this.step);
   }
 }
 
@@ -131,17 +132,15 @@ export class CompletedScan extends Scan<typeof ScanKind.Completed> {
   }
 }
 
-// Ended with a reason the customer can act on, at the step it stopped at, or before the first.
+// Ended with why it stopped, at the step it stopped at, or before the first.
 export class FailedScan extends Scan<typeof ScanKind.Failed> {
   readonly step: FailedStep;
-  readonly reason: string;
+  readonly failure: AnyFailure;
 
-  // A runtime check, before anything is built: the reason is text, which the type cannot require to say something.
-  constructor(sealed: Sealed, identity: Identity, reason: string, step: FailedStep) {
-    if (reason.trim() === "") throw new Error("A failed scan must say why it failed.");
+  constructor(sealed: Sealed, identity: Identity, failure: AnyFailure, step: FailedStep) {
     super(sealed, ScanKind.Failed, identity);
     this.step = step;
-    this.reason = reason;
+    this.failure = failure;
     Object.freeze(this);
   }
 
