@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
-import { actionFor, distinctAdvisories, finding, fixedIn, line, malicious, registry, v } from "../../test/domain-support.ts";
+import { actionFor, distinctAdvisories, finding, fixedIn, line, malicious, registry, v, way } from "../../test/domain-support.ts";
 import {
   bsonViaMongodb,
   ejsTemplateInjection,
@@ -12,7 +12,7 @@ import {
 } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
 import { Difficulty } from "./change.ts";
-import { prioritize } from "./prioritize.ts";
+import { prioritize, rankActions, registryNamesOf } from "./prioritize.ts";
 import { Reason, reasonOf } from "./remediation-action.ts";
 import { type ScanReport, Verdict } from "./scan-report.ts";
 import { Severity } from "./severity.ts";
@@ -425,5 +425,16 @@ describe("Requirement: The verdict level", () => {
 
   test("a critical runtime action makes it critical", () => {
     assert.equal(review([finding({ severity: Severity.Critical })]).verdict, Verdict.Critical);
+  });
+});
+
+describe("Requirement: Registry lookups are bounded", () => {
+  test("the urgent changes' names come first, then the can-wait changes', each once, up to the cap", () => {
+    const qs = finding({ name: "qs", version: "6.5.2", severity: Severity.Moderate, direct: false, ways: [way("express@4.0.0 ^4.0.0", "qs@6.5.2 6.5.2")], wanted: ["6.5.2"], ranges: fixedIn("6.5.3") });
+    const ranked = rankActions([qs, bsonViaMongodb()], npmVersionScheme);
+    assert.deepEqual(registryNamesOf(ranked, npmVersionScheme, 10), ["mongodb", "mongodb-core", "bson", "express", "qs"]);
+    const capped = registryNamesOf(ranked, npmVersionScheme, 4);
+    assert.deepEqual(capped, ["mongodb", "mongodb-core", "bson", "express"]);
+    assert.ok(Object.isFrozen(capped));
   });
 });
