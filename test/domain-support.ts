@@ -2,7 +2,10 @@
 // code: it imports the npm adapter.
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import { AffectedRange, Finding, type Hop } from "../src/domain/finding.ts";
+import type { Move } from "../src/domain/move.ts";
+import type { RemediationAction } from "../src/domain/remediation-action.ts";
 import { Severity } from "../src/domain/severity.ts";
+import { upgradeTarget } from "../src/domain/upgrade-target.ts";
 import { type SemverVersion, VersionKind } from "../src/domain/version-scheme.ts";
 
 // The domain tests write versions as npm writes them; text that is not one is a mistake in the test.
@@ -12,10 +15,18 @@ export function v(raw: string): SemverVersion {
   return version;
 }
 
+// "name@version range" for each hop, from the direct dependency to the package.
+export const way = (...hops: string[]): Hop[] =>
+  hops.map((hop) => {
+    const [at, range] = hop.split(" ");
+    const [name, version] = (at as string).split("@");
+    return { name: name as string, version: version === "-" ? undefined : v(version as string), range };
+  });
+
 // Every version below `version` is affected, and `version` fixes it.
 export const fixedIn = (version: string): AffectedRange[] => [AffectedRange.of({ fixed: v(version) })];
 
-type FindingSpec = {
+export type FindingSpec = {
   name?: string;
   version?: string;
   id?: string;
@@ -66,3 +77,29 @@ export function finding({
 // A malicious-package advisory as OSV.dev publishes one: no severity, no fix. Its default id is made up.
 export const malicious = (spec: FindingSpec = {}): Finding =>
   finding({ id: "MAL-0000-0001", severity: Severity.Unrated, malicious: true, ranges: [AffectedRange.of({})], ...spec });
+
+// The action the ranking makes of one finding's package, so moves can be planned from findings without ranking them.
+export function actionFor(found: Finding): RemediationAction {
+  const { dependency, advisory } = found;
+  const { target, resolved, unfixed } = upgradeTarget(dependency.version, [found], npmVersionScheme);
+  return {
+    name: dependency.name,
+    from: dependency.version,
+    to: target,
+    direct: dependency.direct,
+    dev: dependency.dev,
+    severity: advisory.severity,
+    exploited: advisory.exploited,
+    malicious: advisory.malicious,
+    advisoriesResolved: resolved,
+    unfixed,
+    path: dependency.path,
+    otherWays: dependency.otherWays,
+    ways: dependency.ways,
+    wanted: dependency.wanted,
+  };
+}
+
+// What a move changes and fixes, in a line: "update mongodb 2.2.36 → 3.1.13: mongodb, bson".
+export const line = ({ kind, name, from, to, items }: Move) =>
+  `${kind} ${name ?? ""} ${from?.value ?? "-"} → ${to?.value ?? "-"}: ${items.map(({ action }) => action.name).join(", ")}`.replace("  ", " ");
