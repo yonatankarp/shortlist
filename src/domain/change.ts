@@ -1,6 +1,7 @@
 import { type Hop, packageKey } from "./finding.ts";
 import type { RemediationAction } from "./remediation-action.ts";
 import { Severity } from "./severity.ts";
+import { unreachable } from "./unreachable.ts";
 import { InRange, type SemverVersion, type VersionScheme } from "./version-scheme.ts";
 
 // The range a release depends on each package with, by the package's name.
@@ -170,6 +171,177 @@ export function registryNames(actions: readonly RemediationAction[], scheme: Ver
   return [...new Set(climbing.flatMap(({ ways }) => ways.flatMap(namesOf)))];
 }
 
+// Where a walk up a way ends: see Climber.climb.
+const ClimbKind = { Refresh: "refresh", Update: "update", None: "none", Unknown: "unknown" } as const;
+type ClimbKind = (typeof ClimbKind)[keyof typeof ClimbKind];
+
+// Like a sealed class, as Change is: one final class per kind, and AnyClimb is every one of them. Made only by
+// Climber.climb, and frozen by each final class's `of`, since UpdateClimb adds a field after this constructor.
+abstract class Climb<K extends ClimbKind = ClimbKind> {
+  readonly kind: K;
+
+  protected constructor(kind: K) {
+    this.kind = kind;
+  }
+}
+
+// The way refreshes: its ranges already admit the fix, or the installed release of its direct dependency brings it.
+class RefreshClimb extends Climb<typeof ClimbKind.Refresh> {
+  private constructor() {
+    super(ClimbKind.Refresh);
+  }
+
+  static of(): RefreshClimb {
+    return Object.freeze(new RefreshClimb());
+  }
+}
+
+// The way's direct dependency updates to `to`, its first release that brings the fix.
+class UpdateClimb extends Climb<typeof ClimbKind.Update> {
+  readonly to: SemverVersion;
+
+  private constructor(to: SemverVersion) {
+    super(ClimbKind.Update);
+    this.to = to;
+  }
+
+  static of(to: SemverVersion): UpdateClimb {
+    return Object.freeze(new UpdateClimb(to));
+  }
+}
+
+// No release of the way's direct dependency brings the fix.
+class NoneClimb extends Climb<typeof ClimbKind.None> {
+  private constructor() {
+    super(ClimbKind.None);
+  }
+
+  static of(): NoneClimb {
+    return Object.freeze(new NoneClimb());
+  }
+}
+
+// The walk cannot tell.
+class UnknownClimb extends Climb<typeof ClimbKind.Unknown> {
+  private constructor() {
+    super(ClimbKind.Unknown);
+  }
+
+  static of(): UnknownClimb {
+    return Object.freeze(new UnknownClimb());
+  }
+}
+
+// Every kind of climb. A switch over it whose default takes `never` stops compiling when a kind is added.
+type AnyClimb = RefreshClimb | UpdateClimb | NoneClimb | UnknownClimb;
+
+// Whether a release of a way's direct dependency brings the fix: yes, no, or unknown when the walk cannot tell.
+const BringsFix = { Yes: "yes", No: "no", Unknown: "unknown" } as const;
+type BringsFix = (typeof BringsFix)[keyof typeof BringsFix];
+
+// Where a walk up a way starts: the installed version of the way's direct dependency, and every release of it.
+type Start = { readonly installed: SemverVersion; readonly listed: readonly Release[] };
+
+// How npm resolves a way from a release of its direct dependency: each hop at the highest release its parent's range
+// admits. It remembers each answer, because every release of the direct dependency asks the same questions.
+class Climber {
+  readonly #releases: Releases;
+  readonly #scheme: VersionScheme;
+  readonly #highest = new Map<string, Release | undefined>();
+
+  constructor(releases: Releases, scheme: VersionScheme) {
+    this.#releases = releases;
+    this.#scheme = scheme;
+  }
+
+  // A refresh when the range its parent declares already admits `target`. Otherwise the first stable release of the
+  // way's direct dependency, from its installed version up, that brings at least `target` or no longer pulls the
+  // package in: a refresh when it is the installed one, an update to it otherwise, none when no release does, and
+  // unknown when the walk cannot tell.
+  // A release it cannot tell for is passed over: a later one that surely brings the fix is still the right advice.
+  climb(way: readonly Hop[], target: SemverVersion): AnyClimb {
+    if (this.#isRefreshAlready(way, target)) return RefreshClimb.of();
+    const start = this.#startOf(way);
+    if (!start) return UnknownClimb.of();
+    const below = way.slice(1);
+    const candidates = this.#candidatesAbove(start.installed, start.listed);
+    const fixing = candidates.find((release) => this.#bringsFix(release, below, target) === BringsFix.Yes);
+    if (fixing) {
+      return this.#isInstalled(fixing, start.installed) ? RefreshClimb.of() : UpdateClimb.of(fixing.version);
+    }
+    const unsure = candidates.some((release) => this.#bringsFix(release, below, target) === BringsFix.Unknown);
+    return unsure ? UnknownClimb.of() : NoneClimb.of();
+  }
+
+  // The range the package's own parent declares already admits the target.
+  #isRefreshAlready(way: readonly Hop[], target: SemverVersion): boolean {
+    const last = way.at(-1)?.range;
+    return last !== undefined && this.#scheme.satisfies(target, last) === InRange.Yes;
+  }
+
+  // Where the walk starts: the installed version of the way's direct dependency and every release of it. None when the
+  // registry left it out or the walk cannot check the way.
+  #startOf(way: readonly Hop[]): Start | undefined {
+    const [top] = way;
+    const listed = top && this.#releases.get(top.name);
+    if (!top?.version || !listed || !this.#canWalk(way)) return undefined;
+    return { installed: top.version, listed };
+  }
+
+  // Every hop is one the lockfile lets it check: not a skipped entry, and with a range the scheme reads.
+  #canWalk(way: readonly Hop[]): boolean {
+    return way.every(
+      ({ version, range }) =>
+        version !== undefined && range !== undefined && this.#scheme.satisfies(version, range) !== InRange.Unread,
+    );
+  }
+
+  // The stable releases from the installed version up, lowest first.
+  #candidatesAbove(installed: SemverVersion, listed: readonly Release[]): Release[] {
+    const scheme = this.#scheme;
+    return listed
+      .filter(({ version }) => scheme.stable(version) && scheme.compare(version, installed) >= 0)
+      .sort((a, b) => scheme.compare(a.version, b.version));
+  }
+
+  #isInstalled({ version }: Release, installed: SemverVersion): boolean {
+    return this.#scheme.compare(version, installed) === 0;
+  }
+
+  // Resolves the hops below `parent` in turn. Yes once a parent no longer depends on the next hop; unknown for a hop no
+  // release is known for, or when there is no hop below the direct dependency.
+  // shortcut: the resolved version is taken as fixed when it is at least the target, as the refresh check does.
+  #bringsFix(parent: Release, below: readonly Hop[], target: SemverVersion): BringsFix {
+    const [hop, ...rest] = below;
+    if (!hop) return BringsFix.Unknown;
+    const range = parent.dependencies[hop.name];
+    if (range === undefined) return BringsFix.Yes; // no longer pulled in
+    const resolved = this.#highestIn(hop.name, range);
+    if (!resolved) return BringsFix.Unknown;
+    if (rest.length > 0) return this.#bringsFix(resolved, rest, target);
+    return this.#scheme.compare(resolved.version, target) >= 0 ? BringsFix.Yes : BringsFix.No;
+  }
+
+  // shortcut: the highest release in range, where npm prefers the `latest` tag when the range admits it; read the
+  // dist-tags if a maintainer's older tagged line ever matters.
+  #highestIn(name: string, range: string): Release | undefined {
+    const key = `${name}\u0000${range}`;
+    if (!this.#highest.has(key)) this.#highest.set(key, this.#findHighest(name, range));
+    return this.#highest.get(key);
+  }
+
+  // The first of the highest releases of `name` that `range` admits.
+  #findHighest(name: string, range: string): Release | undefined {
+    const scheme = this.#scheme;
+    const listed = this.#releases.get(name) ?? [];
+    const inRange = listed.filter(({ version }) => scheme.satisfies(version, range) === InRange.Yes);
+    return inRange.reduce<Release | undefined>(
+      (best, each) => (best && scheme.compare(each.version, best.version) <= 0 ? best : each),
+      undefined,
+    );
+  }
+}
+
 // One action's share of a change: the change it needs, keyed by what that change touches, and the paths in it
 // the change covers.
 type Share = Omit<ChangeFields, "items"> & {
@@ -189,7 +361,17 @@ const update = (name: string, from: SemverVersion | undefined, to: SemverVersion
   paths,
 });
 
-// A package change: to remove or replace it, or its own update when a refresh does not fix it.
+const override = ({ name, from }: RemediationAction, to: SemverVersion, paths: string[][]): Share => ({
+  key: `override ${name}`,
+  make: OverrideChange.of,
+  name,
+  from,
+  to,
+  paths,
+});
+
+// A package change: to remove or replace it, or its own update when the walk could not tell; a nested package with no
+// fix under it rides along.
 const packageShare = ({ name, from, to }: RemediationAction, paths: string[][]): Share => ({
   key: `package ${packageKey({ name, version: from })}`,
   make: PackageChange.of,
@@ -199,13 +381,47 @@ const packageShare = ({ name, from, to }: RemediationAction, paths: string[][]):
   paths,
 });
 
+// The change that fixes `action` on one way in, from what npm's resolution of that way can do.
+function changeFor(
+  action: RemediationAction,
+  to: SemverVersion,
+  way: readonly Hop[],
+  climbed: AnyClimb,
+  actions: readonly RemediationAction[],
+): Share {
+  const top = way[0] as Hop;
+  const paths = [namesOf(way)];
+  switch (climbed.kind) {
+    case ClimbKind.Unknown:
+      return packageShare(action, paths);
+    case ClimbKind.Refresh:
+      return refresh(paths);
+    case ClimbKind.Update:
+      return update(top.name, top.version, climbed.to, paths);
+    case ClimbKind.None: {
+      // No release of the direct dependency brings the fix: a package change when it has no fix either, else an
+      // override.
+      const noFix = actions.find((other) => other.direct && other.name === top.name && !other.to);
+      return noFix ? packageShare(noFix, paths) : override(action, to, paths);
+    }
+    default:
+      return unreachable(climbed);
+  }
+}
+
 // The changes one action needs, in order.
-function sharesOf(action: RemediationAction, scheme: VersionScheme): Share[] {
+function sharesOf(
+  action: RemediationAction,
+  actions: readonly RemediationAction[],
+  climber: Climber,
+  scheme: VersionScheme,
+): Share[] {
   const { to, ways } = action;
   if (!to) return [packageShare(action, ways.map(namesOf))];
   if (action.direct) return [update(action.name, action.from, to, [])];
   if (isRefresh(action, scheme)) return [refresh(ways.map(namesOf))];
-  return [packageShare(action, ways.map(namesOf))];
+  if (ways.length === 0) return [packageShare(action, [])];
+  return ways.map((way) => changeFor(action, to, way, climber.climb(way, to), actions));
 }
 
 // A change taking shape: the shares with one key, merged.
@@ -249,11 +465,10 @@ export function planChanges(
   releases: Releases,
   scheme: VersionScheme,
 ): AnyChange[] {
-  // shortcut: `releases` goes unread, so an indirect action a refresh does not fix is a package change; the walk up its
-  // ways, which reads them, comes next.
+  const climber = new Climber(releases, scheme);
   const drafts = new Map<string, Draft>();
   for (const action of actions) {
-    for (const share of sharesOf(action, scheme)) addShare(drafts, share, action, scheme);
+    for (const share of sharesOf(action, actions, climber, scheme)) addShare(drafts, share, action, scheme);
   }
   const rank = (action: RemediationAction) => actions.indexOf(action);
   const order = (change: AnyChange) => (change.group === Group.DoNow ? 0 : actions.length) + rank(change.top);

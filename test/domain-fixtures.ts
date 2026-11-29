@@ -4,7 +4,7 @@
 // them, and the versions and dependency ranges as the npm registry lists them.
 import { AffectedRange, type Finding } from "../src/domain/finding.ts";
 import { Severity } from "../src/domain/severity.ts";
-import { finding, type FindingSpec, fixedIn, malicious, v, way } from "./domain-support.ts";
+import { finding, type FindingSpec, fixedIn, malicious, type RegistryListing, v, way } from "./domain-support.ts";
 
 // Packages that come in through a direct dependency, and what the registry lists for the packages on their ways.
 
@@ -23,6 +23,41 @@ export const bsonViaMongodb = (variant: FindingSpec = {}): Finding =>
     ranges: fixedIn("1.1.4"),
     ...variant,
   });
+
+// mongodb's releases: 3.1.3 is the first whose mongodb-core, 3.1.2, allows bson 1.1.4.
+export const MONGODB_RELEASES = {
+  mongodb: {
+    "3.1.0": { "mongodb-core": "3.1.0" },
+    "3.1.1": { "mongodb-core": "3.1.0" },
+    "3.1.2": { "mongodb-core": "3.1.1" },
+    "3.1.3": { "mongodb-core": "3.1.2" },
+    "3.1.13": { "mongodb-core": "3.1.11" },
+  },
+  "mongodb-core": { "3.1.0": { bson: "~1.0.4" }, "3.1.1": { bson: "~1.0.4" }, "3.1.2": { bson: "^1.1.0" }, "3.1.11": { bson: "^1.1.0" } },
+  bson: { "1.0.4": {}, "1.0.9": {}, "1.1.0": {}, "1.1.4": {}, "1.1.6": {}, "2.0.0": {} },
+} satisfies RegistryListing;
+
+// tough-cookie 2.4.3 and its prototype pollution, through request 2.88.0; request's last release asks for ~2.5.0, so the
+// fix, 4.1.3, needs an override.
+export const toughCookieViaRequest = (variant: FindingSpec = {}): Finding =>
+  finding({
+    name: "tough-cookie",
+    version: "2.4.3",
+    id: "GHSA-72xf-g2v4-qvf3",
+    cveAliases: ["CVE-2023-26136"],
+    severity: Severity.Moderate,
+    direct: false,
+    ways: [way("request@2.88.0 ^2.88.0", "tough-cookie@2.4.3 ~2.4.3")],
+    wanted: ["~2.4.3"],
+    ranges: fixedIn("4.1.3"),
+    ...variant,
+  });
+
+// request's releases from 2.88.0 to its last, 2.88.2, none of which allows tough-cookie 4.1.3.
+export const REQUEST_RELEASES = {
+  request: { "2.88.0": { "tough-cookie": "~2.4.3" }, "2.88.2": { "tough-cookie": "~2.5.0" } },
+  "tough-cookie": { "2.4.3": {}, "2.5.0": {}, "4.1.3": {} },
+} satisfies RegistryListing;
 
 // minimist 1.2.5 and its prototype pollution, through mkdirp 0.5.5 and rc 1.2.8, whose ranges already allow the fix.
 export const minimistViaMkdirpAndRc = (variant: FindingSpec = {}): Finding =>

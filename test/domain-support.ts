@@ -2,7 +2,7 @@
 // code: it imports the npm adapter.
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import { AffectedRange, Finding, type Hop } from "../src/domain/finding.ts";
-import type { Change } from "../src/domain/change.ts";
+import type { DependencyRanges, Change, Release, Releases } from "../src/domain/change.ts";
 import type { RemediationAction } from "../src/domain/remediation-action.ts";
 import { Severity } from "../src/domain/severity.ts";
 import { upgradeTarget } from "../src/domain/upgrade-target.ts";
@@ -14,6 +14,18 @@ export function v(raw: string): SemverVersion {
   if (version.kind === VersionKind.Other) throw new Error(`${raw} is not a version.`);
   return version;
 }
+
+// A package's published versions, each with the ranges it depends on: { "3.1.13": { "mongodb-core": "3.1.11" } }.
+export type Published = Readonly<Record<string, DependencyRanges>>;
+// What the registry lists, per package name: { mongodb: { "3.1.13": { "mongodb-core": "3.1.11" } } }.
+export type RegistryListing = Readonly<Record<string, Published>>;
+
+const releasesOf = (published: Published): Release[] =>
+  Object.entries(published).map(([version, dependencies]) => ({ version: v(version), dependencies }));
+
+// The releases a registry listing holds.
+export const registry = (listing: RegistryListing): Releases =>
+  new Map(Object.entries(listing).map(([name, published]) => [name, releasesOf(published)]));
 
 // "name@version range" for each hop, from the direct dependency to the package.
 export const way = (...hops: string[]): Hop[] =>
