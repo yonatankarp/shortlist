@@ -178,7 +178,7 @@ describe("Requirement: An indirect action climbs its ways", () => {
   });
 });
 
-describe("Requirement: Changes merge by what they change", () => {
+describe("Requirement: Changes merge by what they touch", () => {
   test("Scenario: Folding", () => {
     const mongodb = finding({ name: "mongodb", version: "3.1.1", severity: Severity.High, ranges: fixedIn("3.1.13") });
     const changes = changesOf([BSON, mongodb], registry(MONGODB_RELEASES));
