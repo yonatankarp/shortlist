@@ -1,0 +1,261 @@
+import { type Hop, packageKey } from "./finding.ts";
+import type { RemediationAction } from "./remediation-action.ts";
+import { Severity } from "./severity.ts";
+import { InRange, type SemverVersion, type VersionScheme } from "./version-scheme.ts";
+
+// The range a release depends on each package with, by the package's name.
+export type DependencyRanges = Readonly<Record<string, string>>;
+// A version a package lists in the registry, with the ranges it depends on by name.
+export type Release = { readonly version: SemverVersion; readonly dependencies: DependencyRanges };
+// Every release per package name. A name left out could not be read.
+export type Releases = ReadonlyMap<string, readonly Release[]>;
+
+// What a change touches: package-lock.json alone, a direct dependency, an override of a nested package, or the
+// package itself (to remove or replace it, or as its own update when the registry could not say more).
+export const ChangeKind = { Refresh: "refresh", Update: "update", Override: "override", Package: "package" } as const;
+export type ChangeKind = (typeof ChangeKind)[keyof typeof ChangeKind];
+
+// Stable codes; the presenter words them.
+export const Difficulty = {
+  Remove: "remove",
+  DropIn: "drop-in",
+  CodeChanges: "code-changes",
+  NoFix: "no-fix",
+} as const;
+export type Difficulty = (typeof Difficulty)[keyof typeof Difficulty];
+
+// Which list a plan's changes fix: Fix first, whose changes are Do now or This week, or Can wait.
+export const Urgency = { FixFirst: "fix-first", CanWait: "can-wait" } as const;
+export type Urgency = (typeof Urgency)[keyof typeof Urgency];
+
+export const Group = { DoNow: "do now", ThisWeek: "this week", CanWait: "can wait" } as const;
+export type Group = (typeof Group)[keyof typeof Group];
+
+// An action a change fixes, with the paths in it covers; none for a direct package.
+export type ChangeItem = { readonly action: RemediationAction; readonly paths: readonly (readonly string[])[] };
+
+// What a change holds before it is judged: what it changes, as a key, the package it changes, if any, and the actions
+// it fixes in rank order.
+type ChangeFields = {
+  readonly key: string;
+  readonly name?: string;
+  readonly from?: SemverVersion;
+  readonly to?: SemverVersion;
+  readonly items: readonly ChangeItem[];
+};
+
+// What the customer changes to fix one or more Fix first actions. Like a sealed class: one final class per kind,
+// AnyChange is every one of them, and each kind answers for itself what differs. Immutable; made only by planChanges.
+export abstract class Change<K extends ChangeKind = ChangeKind> {
+  readonly kind: K;
+  readonly key: string; // what it changes: one change per key in a plan
+  readonly name: string | undefined; // the package it changes; none for a refresh
+  readonly from: SemverVersion | undefined;
+  readonly to: SemverVersion | undefined;
+  readonly items: readonly ChangeItem[]; // in rank order
+  readonly difficulty: Difficulty;
+  readonly group: Group;
+
+  // The final classes add no fields, so the change is whole, and frozen, when this returns.
+  protected constructor(kind: K, { key, name, from, to, items }: ChangeFields, scheme: VersionScheme, urgency: Urgency) {
+    this.kind = kind;
+    this.key = key;
+    this.name = name;
+    this.from = from;
+    this.to = to;
+    this.items = items;
+    this.difficulty = items.some(({ action }) => action.malicious) ? Difficulty.Remove : this.fixDifficulty(scheme);
+    this.group = this.#groupFor(urgency);
+    Object.freeze(this);
+  }
+
+  // Can wait for a Can wait action; else Do now when its top action is alarming or it drops in, else This week.
+  #groupFor(urgency: Urgency): Group {
+    if (urgency === Urgency.CanWait) return Group.CanWait;
+    const { malicious, exploited, severity } = this.top;
+    const now = malicious || exploited || severity === Severity.Critical || this.difficulty === Difficulty.DropIn;
+    return now ? Group.DoNow : Group.ThisWeek;
+  }
+
+  // Its highest-ranked action, which sets its risk.
+  get top(): RemediationAction {
+    return (this.items[0] as ChangeItem).action; // a change always fixes something
+  }
+
+  // How hard it is when nothing it fixes is malicious: no fix yet without a target, else whether the target crosses
+  // a major version from any version it changes from.
+  protected fixDifficulty(scheme: VersionScheme): Difficulty {
+    const { to } = this;
+    if (!to) return Difficulty.NoFix;
+    const breaking = this.changesFrom().some((installed) => scheme.isBreaking(installed, to));
+    return breaking ? Difficulty.CodeChanges : Difficulty.DropIn;
+  }
+
+  // The installed versions it changes from: those of the actions it fixes.
+  protected changesFrom(): readonly SemverVersion[] {
+    return this.items.map(({ action }) => action.from);
+  }
+}
+
+// Refreshes package-lock.json alone: every range declared already admits the fix.
+export class RefreshChange extends Change<typeof ChangeKind.Refresh> {
+  private constructor(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency) {
+    super(ChangeKind.Refresh, fields, scheme, urgency);
+  }
+
+  static of(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency): RefreshChange {
+    return new RefreshChange(fields, scheme, urgency);
+  }
+
+  // The ranges stay as they are, so it always drops in.
+  protected override fixDifficulty(): Difficulty {
+    return Difficulty.DropIn;
+  }
+}
+
+// Updates a direct dependency.
+export class UpdateChange extends Change<typeof ChangeKind.Update> {
+  private constructor(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency) {
+    super(ChangeKind.Update, fields, scheme, urgency);
+  }
+
+  static of(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency): UpdateChange {
+    return new UpdateChange(fields, scheme, urgency);
+  }
+
+  // The direct dependency's own installed version, when the lockfile names it.
+  protected override changesFrom(): readonly SemverVersion[] {
+    return this.from ? [this.from] : super.changesFrom();
+  }
+}
+
+// Overrides a nested package that no release of its parents fixes.
+export class OverrideChange extends Change<typeof ChangeKind.Override> {
+  private constructor(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency) {
+    super(ChangeKind.Override, fields, scheme, urgency);
+  }
+
+  static of(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency): OverrideChange {
+    return new OverrideChange(fields, scheme, urgency);
+  }
+}
+
+// Changes the package itself: removes or replaces it, or is its own update when the registry could not say more.
+export class PackageChange extends Change<typeof ChangeKind.Package> {
+  private constructor(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency) {
+    super(ChangeKind.Package, fields, scheme, urgency);
+  }
+
+  static of(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency): PackageChange {
+    return new PackageChange(fields, scheme, urgency);
+  }
+}
+
+// Every kind of change. A switch over it whose default takes `never` stops compiling when a kind is added.
+export type AnyChange = RefreshChange | UpdateChange | OverrideChange | PackageChange;
+
+// The change fixes the action on every way it comes in, not just some of them.
+export const fullyFixes = ({ action, paths }: ChangeItem): boolean => paths.length >= action.ways.length;
+
+const namesOf = (way: readonly Hop[]): string[] => way.map(({ name }) => name);
+
+// Every range declared for it admits its target, so refreshing package-lock.json fixes it everywhere.
+// shortcut: npm picks the highest version in range, which is taken to be clean when the lowest fixed one is in range.
+const isRefresh = ({ to, wanted }: RemediationAction, scheme: VersionScheme): boolean =>
+  to !== undefined && wanted.length > 0 && wanted.every((range) => scheme.satisfies(to, range) === InRange.Yes);
+
+// The names whose releases the changes need: those on the ways of indirect actions a refresh does not fix.
+export function registryNames(actions: readonly RemediationAction[], scheme: VersionScheme): string[] {
+  const climbing = actions.filter((action) => action.to && !action.direct && !isRefresh(action, scheme));
+  return [...new Set(climbing.flatMap(({ ways }) => ways.flatMap(namesOf)))];
+}
+
+// One action's share of a change: the change it needs, keyed by what that change touches, and the paths in it
+// the change covers.
+type Share = Omit<ChangeFields, "items"> & {
+  readonly make: MakeChange;
+  readonly paths: string[][];
+};
+type MakeChange = (fields: ChangeFields, scheme: VersionScheme, urgency: Urgency) => AnyChange;
+
+const refresh = (paths: string[][]): Share => ({ key: "refresh", make: RefreshChange.of, paths });
+
+const update = (name: string, from: SemverVersion | undefined, to: SemverVersion, paths: string[][]): Share => ({
+  key: `update ${name}`,
+  make: UpdateChange.of,
+  name,
+  ...(from && { from }),
+  to,
+  paths,
+});
+
+// A package change: to remove or replace it, or its own update when a refresh does not fix it.
+const packageShare = ({ name, from, to }: RemediationAction, paths: string[][]): Share => ({
+  key: `package ${packageKey({ name, version: from })}`,
+  make: PackageChange.of,
+  name,
+  from,
+  ...(to && { to }),
+  paths,
+});
+
+// The changes one action needs, in order.
+function sharesOf(action: RemediationAction, scheme: VersionScheme): Share[] {
+  const { to, ways } = action;
+  if (!to) return [packageShare(action, ways.map(namesOf))];
+  if (action.direct) return [update(action.name, action.from, to, [])];
+  if (isRefresh(action, scheme)) return [refresh(ways.map(namesOf))];
+  return [packageShare(action, ways.map(namesOf))];
+}
+
+// A change taking shape: the shares with one key, merged.
+type Draft = Omit<Share, "paths" | "to"> & {
+  to?: SemverVersion;
+  readonly items: Map<RemediationAction, string[][]>;
+};
+
+// Adds a share to the draft of its key, in first-seen order: the highest target wins, and the paths add up.
+function addShare(
+  drafts: Map<string, Draft>,
+  { paths, ...share }: Share,
+  action: RemediationAction,
+  scheme: VersionScheme,
+): void {
+  const known: Draft = drafts.get(share.key) ?? { ...share, items: new Map() };
+  if (share.to && (!known.to || scheme.compare(share.to, known.to) > 0)) known.to = share.to;
+  known.items.set(action, [...(known.items.get(action) ?? []), ...paths]);
+  drafts.set(share.key, known);
+}
+
+// The change a draft makes, its items in rank order.
+function changeOf(
+  { make, items, ...fields }: Draft,
+  rank: (action: RemediationAction) => number,
+  scheme: VersionScheme,
+  urgency: Urgency,
+): AnyChange {
+  const ranked = [...items]
+    .sort(([a], [b]) => rank(a) - rank(b))
+    .map(([action, paths]) => Object.freeze({ action, paths: Object.freeze(paths) }));
+  return make({ ...fields, items: Object.freeze(ranked) }, scheme, urgency);
+}
+
+// The changes that fix the given actions, each in the rank order of its top action: for Fix first, Do now first, then
+// This week; for Can wait, all of them Can wait. Changes are keyed by what they change, so updates of one direct
+// dependency merge, the highest target winning.
+export function planChanges(
+  actions: readonly RemediationAction[],
+  urgency: Urgency,
+  releases: Releases,
+  scheme: VersionScheme,
+): AnyChange[] {
+  // shortcut: `releases` goes unread, so an indirect action a refresh does not fix is a package change; the walk up its
+  // ways, which reads them, comes next.
+  const drafts = new Map<string, Draft>();
+  for (const action of actions) {
+    for (const share of sharesOf(action, scheme)) addShare(drafts, share, action, scheme);
+  }
+  const rank = (action: RemediationAction) => actions.indexOf(action);
+  const order = (change: AnyChange) => (change.group === Group.DoNow ? 0 : actions.length) + rank(change.top);
+  return [...drafts.values()].map((draft) => changeOf(draft, rank, scheme, urgency)).sort((a, b) => order(a) - order(b));
+}
