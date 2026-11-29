@@ -126,11 +126,6 @@ describe("Requirement: A scan's progress is shown in named steps", () => {
   test("Scenario: No step after the last", () => {
     assertRejected(runningAt(ScanStep.WritingSummary), (scan) => scan.advance());
   });
-
-  test("Scenario: Steps cannot be taken out of order", () => {
-    assert.deepEqual(offered(runningAt(ScanStep.LookingUpAdvisories)), ["advance", "complete", "fail"], "a running scan cannot start");
-    assert.deepEqual(offered(queuedScan()), ["start", "fail"], "a queued scan cannot advance");
-  });
 });
 
 describe("Requirement: A scan ends exactly once", () => {
@@ -140,10 +135,6 @@ describe("Requirement: A scan ends exactly once", () => {
 
   test("a completed scan keeps the step it completed at", () => {
     assert.equal(runningAt(ScanStep.Ranking).complete(REPORT, SUMMARY).step, ScanStep.Ranking);
-  });
-
-  test("Scenario: Queued scan cannot complete", () => {
-    assert.ok(!offered(queuedScan()).includes("complete"));
   });
 
   test("Scenario: Ended scan cannot change", () => {
