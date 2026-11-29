@@ -1,18 +1,46 @@
-export class InvalidVersion extends Error {}
+export const VersionKind = { Semver: "semver", Other: "other" } as const;
+export type VersionKind = (typeof VersionKind)[keyof typeof VersionKind];
 
-// A version as its ecosystem writes it. Create one with a VersionScheme's parse, which validates it, and
-// order it with that same scheme, because each ecosystem has its own ordering rules.
-export class Version {
+// What a lockfile, the registry or an advisory writes where a version goes, as its ecosystem's VersionScheme read it.
+// Like a sealed class: one final class per kind, AnyVersion is every one of them. Immutable.
+export abstract class Version<K extends VersionKind = VersionKind> {
+  readonly kind: K;
   readonly value: string;
 
-  private constructor(value: string) {
+  // The final classes add no fields, so the version is whole, and frozen, when this returns.
+  protected constructor(kind: K, value: string) {
+    this.kind = kind;
     this.value = value;
-  }
-
-  static of(value: string): Version {
-    return new Version(value);
+    Object.freeze(this);
   }
 }
+
+// A version the scheme reads, so it can be ordered and checked against ranges.
+export class SemverVersion extends Version<typeof VersionKind.Semver> {
+  private constructor(value: string) {
+    super(VersionKind.Semver, value);
+  }
+
+  // For a VersionScheme's parse only: `value` is the text the scheme validated as a version. The domain cannot check
+  // it, since it knows no ecosystem's rules, so everything else gets its versions from a scheme's parse.
+  static fromValidated(value: string): SemverVersion {
+    return new SemverVersion(value);
+  }
+}
+
+// Text that is not a version, like a git or file link, kept as it was written.
+export class OtherVersion extends Version<typeof VersionKind.Other> {
+  private constructor(value: string) {
+    super(VersionKind.Other, value);
+  }
+
+  static of(value: string): OtherVersion {
+    return new OtherVersion(value);
+  }
+}
+
+// Every kind of version. A switch over it whose default takes `never` stops compiling when a kind is added.
+export type AnyVersion = SemverVersion | OtherVersion;
 
 // Orders strings by UTF-16 code units, the same on every machine, unlike localeCompare.
 export function compareText(a: string, b: string): number {
@@ -25,16 +53,17 @@ export const InRange = { Yes: "yes", No: "no", Unread: "unread" } as const;
 export type InRange = (typeof InRange)[keyof typeof InRange];
 
 // One ecosystem's version rules. Declared here, implemented next to that ecosystem's adapters and passed
-// in from outside, so the domain knows no ecosystem's rules.
+// in from outside, so the domain knows no ecosystem's rules. Only a SemverVersion can be ordered, so a caller
+// narrows what parse answers first.
 export interface VersionScheme {
-  // Throws InvalidVersion for anything the ecosystem does not accept as a version.
-  parse(raw: string): Version;
+  // A SemverVersion for a version the ecosystem accepts, an OtherVersion for any other text.
+  parse(raw: string): AnyVersion;
   // Negative when a is the lower version, positive when it is the higher one, 0 when they rank the same.
-  compare(a: Version, b: Version): number;
+  compare(a: SemverVersion, b: SemverVersion): number;
   // Whether moving from one version to the other may need code changes, as the ecosystem's rules expect.
-  isBreaking(from: Version, to: Version): boolean;
-  // Whether the version is in a range as the ecosystem writes ranges.
-  satisfies(version: Version, range: string): InRange;
+  isBreaking(from: SemverVersion, to: SemverVersion): boolean;
+  // Whether the version is in a range as the ecosystem writes ranges; unread for an OtherVersion.
+  satisfies(version: AnyVersion, range: string): InRange;
   // Whether the version is a release, not a prerelease.
-  stable(version: Version): boolean;
+  stable(version: SemverVersion): boolean;
 }
