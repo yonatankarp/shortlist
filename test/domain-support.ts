@@ -4,7 +4,6 @@ import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts
 import { AffectedRange, Finding, type Hop } from "../src/domain/finding.ts";
 import type { DependencyRanges, Change, Release, Releases } from "../src/domain/change.ts";
 import { advisoriesOf, type RemediationAction } from "../src/domain/remediation-action.ts";
-import { type Scan, STEPS } from "../src/domain/scan.ts";
 import type { ScanReport } from "../src/domain/scan-report.ts";
 import { Severity } from "../src/domain/severity.ts";
 import { upgradeTarget } from "../src/domain/upgrade-target.ts";
@@ -16,9 +15,6 @@ export function v(raw: string): SemverVersion {
   if (version.kind === VersionKind.Other) throw new Error(`${raw} is not a version.`);
   return version;
 }
-
-// The step a scan is at, by its index into the steps.
-export const stepOf = ({ stepIndex }: Scan) => (stepIndex === undefined ? undefined : STEPS[stepIndex]);
 
 // How many distinct advisories a report's actions hold: one affecting two installed versions counts once.
 export const distinctAdvisories = ({ actions }: ScanReport): number =>
