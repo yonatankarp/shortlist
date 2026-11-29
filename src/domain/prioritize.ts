@@ -1,5 +1,5 @@
 import { type Dependency, type Finding, packageKey } from "./finding.ts";
-import { planChanges, type Releases, Urgency } from "./change.ts";
+import { planChanges, registryNames, type Releases, Urgency } from "./change.ts";
 import { type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
 import { ScanReport } from "./scan-report.ts";
 import { mostSevere, severityRank } from "./severity.ts";
@@ -85,6 +85,16 @@ export function rankActions(findings: readonly Finding[], scheme: VersionScheme)
     .map((group) => toAction(group, scheme))
     .sort(byRank(scheme));
   return { fixFirst: ranked.filter(isFixFirst), canWait: ranked.filter((action) => !isFixFirst(action)) };
+}
+
+// A scan asks the registry for at most this many names unless the server is set otherwise.
+export const MAX_REGISTRY_NAMES = 150;
+
+// The names a scan asks the registry for, at most `max`: those the urgent changes need first, then the can-wait
+// changes'. A package whose names fall past the cap is its own change.
+export function registryNamesOf({ fixFirst, canWait }: Ranked, scheme: VersionScheme, max: number): readonly string[] {
+  const needed = new Set([...registryNames(fixFirst, scheme), ...registryNames(canWait, scheme)]);
+  return Object.freeze([...needed].slice(0, max));
 }
 
 // The review of ranked actions: their changes, and what the scan checked and skipped. An empty `releases` means

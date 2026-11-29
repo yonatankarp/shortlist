@@ -131,16 +131,17 @@ export class Summary {
     return this.lines.length > 0;
   }
 
-  // A malicious action keeps the plan's fixed words: nothing a model writes may soften them.
+  // A clean report has nothing for a model to say, and a malicious action keeps the plan's fixed words: nothing a model
+  // writes may soften them.
   static keepsPlanWords({ actions }: ScanReport): boolean {
-    return actions.some((action) => action.malicious);
+    return actions.length === 0 || actions.some((action) => action.malicious);
   }
 
   // A model's lines as the page shows them, kept only when there is one per line of the plan and each names nothing
   // the report does not have and keeps within the limits.
   static of(report: ScanReport, lines: readonly string[], limits: SummaryLimits): Summary {
     if (Summary.keepsPlanWords(report)) {
-      throw new InvalidSummary("A report with a malicious action gets the plan's own words.");
+      throw new InvalidSummary("A malicious or clean report gets the plan's own words.");
     }
     if (lines.length !== planOf(report).length) throw new InvalidSummary("It must have one line per line of the plan.");
     const grounds = groundsOf(report, limits);
