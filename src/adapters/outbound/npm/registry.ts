@@ -87,6 +87,7 @@ export class NpmRegistry implements PackageRegistry {
     this.#request = Object.freeze({ timeoutMs, headers: Object.freeze({ accept: ABBREVIATED }) });
     this.#atOnce = atOnce;
     this.#cache = new ReleaseCache({ maxAgeMs: cacheMs, maxNames: cacheNames, now });
+    Object.freeze(this);
   }
 
   async releases(names: readonly string[]): Promise<Releases> {

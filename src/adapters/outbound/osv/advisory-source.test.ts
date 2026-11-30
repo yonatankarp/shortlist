@@ -419,6 +419,10 @@ describe("Requirement: A scan's progress is shown in named steps", () => {
 });
 
 describe("OsvAdvisorySource", () => {
+  test("cannot be changed", () => {
+    assert.ok(Object.isFrozen(osv({}).advisories));
+  });
+
   test("a match cannot be changed, nor its advisories, their lists, or its skipped list", async () => {
     const run = osv({ [BATCH]: batchOf({ "lodash@4.17.15": [LODASH_RECORD.id, "GHSA-missing"] }), [vuln(LODASH_RECORD.id)]: () => json(LODASH_RECORD) });
     const results = await match(run, [LODASH]);
