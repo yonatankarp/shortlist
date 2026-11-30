@@ -21,6 +21,17 @@ For a public GitHub repository, answer one question: which npm dependency update
 - **WHEN** `https://user:token@github.com/expressjs/express` is posted
 - **THEN** the answer is 400, and the message does not repeat any part of the URL
 
+### Requirement: A repository's unfinished scan is reused
+Starting a scan of a repository that already has one queued or running SHALL return that scan instead of starting another, so a double click or a page refresh scans the repository once. `POST /api/scans` SHALL then answer 200 instead of 202, with the same `Location` header and the scan's current state. Owner and name SHALL match ignoring case, as on GitHub. A completed or failed scan SHALL NOT be reused, and another repository's scan SHALL NOT be affected.
+
+#### Scenario: Started again while unfinished
+- **WHEN** `https://github.com/expressjs/express` is posted twice, and the first scan is still queued or running
+- **THEN** the first answer is 202, the second is 200 with the same `Location`, and both name the same scan
+
+#### Scenario: Earlier scan ended
+- **WHEN** the repository's last scan completed or failed, and its URL is posted again
+- **THEN** the answer is 202 with a new scan
+
 ### Requirement: A scan's progress is shown in named steps
 `GET /api/scans/:id` SHALL return the scan's status: queued, running, completed or failed. A running scan SHALL also return its step, each step a stable code with its words: "Reading package-lock.json", "Looking up advisories", "Checking known exploited", "Finding the right updates", "Ranking" or "Writing the summary". The scan SHALL also say whether it has ended. A failed scan SHALL return a reason the customer can act on, naming OSV.dev or the KEV catalog when that source cannot be reached, times out, or refuses (a 429 included).
 
