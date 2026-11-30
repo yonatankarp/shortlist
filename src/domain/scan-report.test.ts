@@ -1,31 +1,15 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { v } from "../../test/domain-support.ts";
+import { actionFor, finding } from "../../test/domain-support.ts";
 import type { RemediationAction } from "./remediation-action.ts";
 import { ScanReport } from "./scan-report.ts";
-import { Severity } from "./severity.ts";
 
 // Object.isFrozen is also true for undefined, so a missing list must not pass as a frozen one.
 function assertFrozen(...values: unknown[]): void {
   for (const value of values) assert.ok(typeof value === "object" && value !== null && Object.isFrozen(value), String(value));
 }
 
-function action(name: string): RemediationAction {
-  return {
-    name,
-    from: v("1.0.0"),
-    to: v("1.0.1"),
-    direct: true,
-    dev: false,
-    severity: Severity.High,
-    exploited: false,
-    malicious: false,
-    advisoriesResolved: [],
-    unfixed: [],
-    ways: [],
-    wanted: [],
-  };
-}
+const action = (name: string): RemediationAction => actionFor(finding({ name }));
 
 function report(fixFirst = [action("a")], canWait = [action("b")]): ScanReport {
   return ScanReport.of({ fixFirst, canWait, changes: [], canWaitChanges: [], packagesChecked: 10, skipped: [] });
