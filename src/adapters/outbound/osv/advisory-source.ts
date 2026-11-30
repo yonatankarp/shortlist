@@ -7,7 +7,7 @@ import {
   NotFoundAdvisoryRecord,
 } from "../../../domain/advisory-record.ts";
 import { DataSource } from "../../../domain/failure.ts";
-import { AffectedRange, packageKey, type RangeEnd, type RangeStart } from "../../../domain/finding.ts";
+import { AffectedRange, type RangeEnd, type RangeStart } from "../../../domain/finding.ts";
 import type { Dependency } from "../../../domain/lockfile.ts";
 import { Severity } from "../../../domain/severity.ts";
 import { skip } from "../../../domain/skipped.ts";
@@ -28,7 +28,6 @@ const RANGE_TYPE = "SEMVER";
 const QUERIES_PER_BATCH = 1000; // OSV.dev rejects a querybatch request with more queries than this
 const FROM_FIRST_VERSION = "0"; // an introduced event of "0" means affected from the first version
 const NOT_FOUND = 404;
-const NO_IDS: ReadonlySet<string> = new Set();
 
 const SEVERITY: Readonly<Record<string, Severity>> = {
   CRITICAL: Severity.Critical,
@@ -54,21 +53,25 @@ type OsvRecord = Readonly<Record<string, unknown>> & { readonly id: string };
 // One advisory as the domain reads it for one package, from what its details answered.
 type RecordFor = (name: string) => AnyAdvisoryRecord;
 
-// How to read each advisory for a package, by id.
-type Records = ReadonlyMap<string, RecordFor>;
+// One dependency, the advisory ids OSV.dev listed for it in order, and each id's record, filled in at the same place
+// once its details are read.
+type Listing = { readonly dependency: Dependency; readonly ids: readonly string[]; readonly records: AnyAdvisoryRecord[] };
 
-// One advisory id that querybatch listed for one name@version.
-type Listed = { readonly key: string; readonly id: string };
+// Where one listed id sits: in which listing, at which place.
+type Place = { readonly id: string; readonly listing: Listing; readonly at: number };
 
-// A query waiting for its first page of ids, or for the page its token names.
-type Pending = { readonly query: Dependency; readonly pageToken?: string };
+// A query waiting for its first page of ids, or for the page its token names. Each page adds to the same ids.
+type Pending = { readonly query: Dependency; readonly ids: Set<string>; readonly pageToken?: string };
 
 // One query of a querybatch request, as OSV.dev reads it.
-type BatchQuery = {
+export type BatchQuery = {
   readonly package: { readonly name: string; readonly ecosystem: string };
   readonly version: string;
   readonly page_token?: string;
 };
+
+// The body of a querybatch request.
+export type QueryBatch = { readonly queries: readonly BatchQuery[] };
 
 // Matches dependencies against OSV.dev: querybatch for the ids per package, then each distinct advisory's
 // details once per scan. The lockfile adapter already merged each name and version, so each is queried once.
@@ -90,62 +93,57 @@ export class OsvAdvisorySource implements AdvisorySource {
   }
 
   async match(dependencies: readonly Dependency[]): Promise<readonly DependencyAdvisories[]> {
-    const idsByKey = await this.#listedIds(dependencies);
-    const records = await this.#details([...new Set([...idsByKey.values()].flatMap((ids) => [...ids]))]);
-    return Object.freeze(
-      dependencies.map((dependency) => this.#matchOne(dependency, idsByKey.get(packageKey(dependency)) ?? NO_IDS, records)),
-    );
+    const listings = await this.#listings(dependencies);
+    await this.#readRecords(listings);
+    return Object.freeze(listings.map((listing) => this.#matchOne(listing)));
   }
 
   // One dependency's advisories, by the domain's skip rules, with each skipped advisory logged with its cause.
-  #matchOne(dependency: Dependency, ids: ReadonlySet<string>, records: Records): DependencyAdvisories {
-    // Every listed id was fetched, so the fallback only satisfies the map's type.
-    const read = [...ids].map((id) => (records.get(id) ?? notFound(id))(dependency.name));
-    const matched = DependencyAdvisories.read(dependency, read);
+  #matchOne({ dependency, records }: Listing): DependencyAdvisories {
+    const matched = DependencyAdvisories.read(dependency, records);
     for (const { id, kind } of matched.skipped) {
       this.#logger.warn(`Skipped ${printable(id)} for ${printable(dependency.name)}: ${skip(kind, id).reason}.`);
     }
     return matched;
   }
 
-  // The advisory ids per name@version, QUERIES_PER_BATCH queries at a time.
-  async #listedIds(dependencies: readonly Dependency[]): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
-    const listed: Listed[] = [];
+  // Each dependency's listing, in the order given, QUERIES_PER_BATCH queries at a time.
+  async #listings(dependencies: readonly Dependency[]): Promise<readonly Listing[]> {
+    const listings: Listing[] = [];
     for (let start = 0; start < dependencies.length; start += QUERIES_PER_BATCH) {
-      listed.push(...(await this.#listed(dependencies.slice(start, start + QUERIES_PER_BATCH))));
+      listings.push(...(await this.#listed(dependencies.slice(start, start + QUERIES_PER_BATCH))));
     }
-    const byKey = Map.groupBy(listed, ({ key }) => key);
-    return new Map([...byKey].map(([key, each]) => [key, new Set(each.map(({ id }) => id))]));
+    return listings;
   }
 
-  // One batch's ids, asking again for the queries whose result names a next_page_token.
-  async #listed(batch: readonly Dependency[]): Promise<readonly Listed[]> {
-    const listed: Listed[] = [];
-    let pending: readonly Pending[] = batch.map((query) => ({ query }));
+  // One batch's listings, asking again for the queries whose result names a next_page_token.
+  async #listed(batch: readonly Dependency[]): Promise<readonly Listing[]> {
+    const first: readonly Pending[] = batch.map((query) => ({ query, ids: new Set<string>() }));
+    let pending = first;
     while (pending.length > 0) {
       const results = await this.#queryBatch(pending);
-      listed.push(...pending.flatMap(({ query }, index) => listedOf(query, results[index])));
-      pending = pending.flatMap(({ query }, index) => nextPageOf(query, results[index]));
+      pending = pending.flatMap((each, index) => pageOf(each, results[index]));
     }
-    return listed;
+    return first.map(({ query, ids }) => ({ dependency: query, ids: [...ids], records: [] }));
   }
 
   // One querybatch request: one result per query, in the same order.
   async #queryBatch(pending: readonly Pending[]): Promise<readonly unknown[]> {
-    const body = { queries: pending.map(queryOf) };
+    const body: QueryBatch = { queries: pending.map(queryOf) };
     const answer = await getJson(this.#fetch, `${API}/querybatch`, { ...this.#request, method: "POST", body });
     const results = isRecord(answer) ? answer.results : undefined;
     if (!Array.isArray(results) || results.length !== pending.length) throw unavailable(DataSource.AdvisoryDatabase);
     return results;
   }
 
-  // At most detailsAtOnce requests in flight. The first failure stops the others from starting; a 404 is no failure.
-  async #details(ids: readonly string[]): Promise<Records> {
-    const records = new Map<string, RecordFor>();
-    await eachAtMost(ids, this.#detailsAtOnce, async (id) => {
-      records.set(id, await this.#detail(id));
+  // Each distinct id's details once, read into every place that lists it. At most detailsAtOnce requests in flight;
+  // the first failure stops the others from starting, and a 404 is no failure.
+  async #readRecords(listings: readonly Listing[]): Promise<void> {
+    const places: readonly Place[] = listings.flatMap((listing) => listing.ids.map((id, at) => ({ id, listing, at })));
+    await eachAtMost([...Map.groupBy(places, ({ id }) => id)], this.#detailsAtOnce, async ([id, placed]) => {
+      const recordFor = await this.#detail(id);
+      for (const { listing, at } of placed) listing.records[at] = recordFor(listing.dependency.name);
     });
-    return records;
   }
 
   // How to read one advisory for a package: from its record, or as not found when OSV.dev answers 404.
@@ -177,18 +175,14 @@ const queryOf = ({ query, pageToken }: Pending): BatchQuery => ({
   ...(pageToken === undefined ? {} : { page_token: pageToken }),
 });
 
-// The ids a query's result lists. Throws when the result is not a record.
-function listedOf(query: Dependency, result: unknown): readonly Listed[] {
+// Adds the ids a query's result lists to its own; the query again, with the next page's token, when the result names
+// one. Throws when the result is not a record.
+function pageOf(pending: Pending, result: unknown): readonly Pending[] {
   if (!isRecord(result)) throw unavailable(DataSource.AdvisoryDatabase);
   const vulns = Array.isArray(result.vulns) ? result.vulns.filter(isRecord) : [];
-  const key = packageKey(query);
-  return vulns.flatMap(({ id }) => (typeof id === "string" ? [{ key, id }] : []));
-}
-
-// The query again, with the next page's token, when its result names one.
-function nextPageOf(query: Dependency, result: unknown): readonly Pending[] {
-  const token = isRecord(result) ? result.next_page_token : undefined;
-  return typeof token === "string" ? [{ query, pageToken: token }] : [];
+  for (const { id } of vulns) if (typeof id === "string") pending.ids.add(id);
+  const token = result.next_page_token;
+  return typeof token === "string" ? [{ ...pending, pageToken: token }] : [];
 }
 
 // The record in the domain's terms, for one package: what it says, and its npm ranges for that package, read or not.
