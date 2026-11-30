@@ -41,7 +41,7 @@ const first =
 // Actions are sorted by the first comparator that tells them apart, so a new signal is one more entry.
 // Severity comes before direct: the vulnerable code is just as present in an indirect dependency, so
 // being indirect changes how to apply the fix, not the risk.
-const RANKING: readonly Comparator[] = [
+const RANKING: readonly Comparator[] = Object.freeze([
   first((action) => action.malicious),
   first((action) => action.exploited),
   (a, b) => severityRank(b.severity) - severityRank(a.severity),
@@ -50,7 +50,7 @@ const RANKING: readonly Comparator[] = [
   first((action) => action.to !== undefined),
   (a, b) => compareText(a.name, b.name),
   (a, b, scheme) => scheme.compare(a.from, b.from),
-];
+]);
 
 function byRank(scheme: VersionScheme): (a: RemediationAction, b: RemediationAction) => number {
   return (a, b) => {

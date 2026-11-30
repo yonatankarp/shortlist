@@ -28,11 +28,6 @@ export class Releases {
     return Releases.of(new Map());
   }
 
-  // The names it holds releases for, in the order they were given.
-  get names(): readonly string[] {
-    return Object.freeze([...this.#byName.keys()]);
-  }
-
   has(name: string): boolean {
     return this.#byName.has(name);
   }
@@ -70,12 +65,12 @@ export const Standing = { NeedsWork: "needs work", NoFix: "no fix", Override: "o
 export type Standing = (typeof Standing)[keyof typeof Standing];
 
 // A change's standing by its difficulty, unless its kind says otherwise.
-const STANDING: Readonly<Record<Difficulty, Standing>> = {
+const STANDING: Readonly<Record<Difficulty, Standing>> = Object.freeze({
   [Difficulty.Remove]: Standing.None,
   [Difficulty.DropIn]: Standing.None,
   [Difficulty.CodeChanges]: Standing.NeedsWork,
   [Difficulty.NoFix]: Standing.NoFix,
-};
+});
 
 // An action a change fixes, with the paths in it covers; none for a direct package.
 export type ChangeItem = { readonly action: RemediationAction; readonly paths: readonly (readonly string[])[] };
@@ -112,10 +107,10 @@ type DifficultyFacts = {
 
 type DifficultyRule = { readonly difficulty: Difficulty; readonly applies: (facts: DifficultyFacts) => boolean };
 
-const REMOVE: DifficultyRule = {
+const REMOVE: DifficultyRule = Object.freeze({
   difficulty: Difficulty.Remove,
   applies: ({ items }: DifficultyFacts) => items.some(({ action }) => action.malicious),
-};
+});
 
 // A change is as hard as the first of these that applies, else it drops in: removing a malicious package it fixes, no
 // fix yet without a target, code changes when the target crosses a major version from any version it changes from.
@@ -306,11 +301,14 @@ export function registryNames(actions: readonly RemediationAction[], scheme: Ver
 const ClimbKind = { Refresh: "refresh", Update: "update", None: "none", Unknown: "unknown", PastCap: "past cap" } as const;
 type ClimbKind = (typeof ClimbKind)[keyof typeof ClimbKind];
 
+// The paths in a change covers, each the names on one way in.
+type Paths = readonly (readonly string[])[];
+
 // The action a walk climbed for, its target, the way's path, and every action in the list.
 type ClimbContext = {
   readonly action: RemediationAction;
   readonly to: SemverVersion;
-  readonly paths: string[][];
+  readonly paths: Paths;
   readonly actions: readonly RemediationAction[];
 };
 
@@ -432,6 +430,9 @@ const UNSURE_ENDS: readonly UnsureEnd[] = Object.freeze([
   { answer: BringsFix.PastCap, climb: PastCapClimb.of },
 ]);
 
+// A release of the way's direct dependency, and whether it brings the fix.
+type Answered = { readonly release: Release; readonly answer: BringsFix };
+
 // Where a walk up a way starts: the way's direct dependency, its installed version, and every release of it.
 type Start = { readonly top: Hop; readonly installed: SemverVersion; readonly listed: readonly Release[] };
 
@@ -447,6 +448,7 @@ class Climber {
     this.#releases = releases;
     this.#scheme = scheme;
     this.#pastCap = pastCap;
+    Object.freeze(this); // the memo is a private Map, which this class alone changes
   }
 
   // A refresh when the range its parent declares already admits `target`. Otherwise the first stable release of the
@@ -460,9 +462,10 @@ class Climber {
     if (!start) return this.#withoutStart(way);
     const below = way.slice(1);
     const candidates = this.#candidatesAbove(start.installed, start.listed);
-    const fixing = candidates.find((release) => this.#bringsFix(release, below, target) === BringsFix.Yes);
-    if (fixing) return this.#fixedBy(fixing, start);
-    const answers = candidates.map((release) => this.#bringsFix(release, below, target));
+    const answered: readonly Answered[] = candidates.map((release) => ({ release, answer: this.#bringsFix(release, below, target) }));
+    const fixing = answered.find(({ answer }) => answer === BringsFix.Yes);
+    if (fixing) return this.#fixedBy(fixing.release, start);
+    const answers = answered.map(({ answer }) => answer);
     return UNSURE_ENDS.find(({ answer }) => answers.includes(answer))?.climb() ?? NoneClimb.of(start.top);
   }
 
@@ -553,14 +556,14 @@ class Climber {
 // the change covers. Past the cap only when its walk could not tell only because of the cap.
 type Share = Omit<ChangeFields, "items"> & {
   readonly make: MakeChange;
-  readonly paths: string[][];
+  readonly paths: Paths;
   readonly pastCap: boolean;
 };
 type MakeChange = (fields: ChangeFields, scheme: VersionScheme, urgency: Urgency, pastCap: boolean) => AnyChange;
 
-const refresh = (paths: string[][]): Share => ({ key: "refresh", make: RefreshChange.of, paths, pastCap: false });
+const refresh = (paths: Paths): Share => ({ key: "refresh", make: RefreshChange.of, paths, pastCap: false });
 
-const update = (name: string, from: SemverVersion | undefined, to: SemverVersion, paths: string[][]): Share => ({
+const update = (name: string, from: SemverVersion | undefined, to: SemverVersion, paths: Paths): Share => ({
   key: `update ${name}`,
   make: UpdateChange.of,
   name,
@@ -570,7 +573,7 @@ const update = (name: string, from: SemverVersion | undefined, to: SemverVersion
   pastCap: false,
 });
 
-const override = ({ name, from }: RemediationAction, to: SemverVersion, paths: string[][]): Share => ({
+const override = ({ name, from }: RemediationAction, to: SemverVersion, paths: Paths): Share => ({
   key: `override ${name}`,
   make: OverrideChange.of,
   name,
@@ -582,7 +585,7 @@ const override = ({ name, from }: RemediationAction, to: SemverVersion, paths: s
 
 // A package change: to remove or replace it, or its own update when the walk could not tell; a nested package with no
 // fix under it rides along.
-const packageShare = ({ name, from, to }: RemediationAction, paths: string[][], pastCap = false): Share => ({
+const packageShare = ({ name, from, to }: RemediationAction, paths: Paths, pastCap = false): Share => ({
   key: `package ${packageKey({ name, version: from })}`,
   make: PackageChange.of,
   name,
@@ -629,26 +632,26 @@ function sharesOf(
   return (SHARE_RULES.find(({ applies }) => applies(context))?.sharesOf ?? climbedShares)(context);
 }
 
-// A change taking shape: the shares with one key, merged.
-type Draft = Omit<Share, "paths" | "to" | "pastCap"> & {
-  to?: SemverVersion;
-  pastCap: boolean;
-  readonly items: Map<RemediationAction, string[][]>;
-};
+// A change taking shape: the shares with one key, merged, each action with the paths its shares cover.
+type Draft = Omit<Share, "paths"> & { readonly items: readonly ChangeItem[] };
 
-// Adds a share to the draft of its key, in first-seen order: the highest target wins, the paths add up, and it stays
-// past the cap only while every share is.
-function addShare(
-  drafts: Map<string, Draft>,
-  { paths, ...share }: Share,
-  action: RemediationAction,
-  scheme: VersionScheme,
-): void {
-  const known: Draft = drafts.get(share.key) ?? { ...share, items: new Map() };
-  if (share.to && (!known.to || scheme.compare(share.to, known.to) > 0)) known.to = share.to;
-  known.pastCap = known.pastCap && share.pastCap;
-  known.items.set(action, [...(known.items.get(action) ?? []), ...paths]);
-  drafts.set(share.key, known);
+// The draft of a share's key with the share added, as a new frozen draft: the first share's fields, the highest
+// target, the paths added up per action in first-seen order, and past the cap only while every share is.
+function withShare(known: Draft | undefined, { paths, ...share }: Share, action: RemediationAction, scheme: VersionScheme): Draft {
+  const base: Draft = known ?? { ...share, items: [] };
+  const to = higherOf(base.to, share.to, scheme);
+  return Object.freeze({ ...base, ...(to && { to }), pastCap: base.pastCap && share.pastCap, items: withPaths(base.items, action, paths) });
+}
+
+// The higher of two targets; either may be missing.
+const higherOf = (held: SemverVersion | undefined, given: SemverVersion | undefined, scheme: VersionScheme): SemverVersion | undefined =>
+  given && (!held || scheme.compare(given, held) > 0) ? given : held;
+
+// The items with the paths added to the action's own, or with the action added last.
+function withPaths(items: readonly ChangeItem[], action: RemediationAction, paths: Paths): readonly ChangeItem[] {
+  const held = items.find((item) => item.action === action);
+  const added: ChangeItem = Object.freeze({ action, paths: Object.freeze([...(held?.paths ?? []), ...paths]) });
+  return Object.freeze(held ? items.map((item) => (item === held ? added : item)) : [...items, added]);
 }
 
 // The change a draft makes, its items in rank order.
@@ -658,9 +661,7 @@ function changeOf(
   scheme: VersionScheme,
   urgency: Urgency,
 ): AnyChange {
-  const ranked = [...items]
-    .sort(([a], [b]) => rank(a) - rank(b))
-    .map(([action, paths]) => Object.freeze({ action, paths: Object.freeze(paths) }));
+  const ranked = [...items].sort((a, b) => rank(a.action) - rank(b.action));
   return make({ ...fields, items: Object.freeze(ranked) }, scheme, urgency, pastCap);
 }
 
@@ -678,7 +679,9 @@ export function planChanges(
   const climber = new Climber(releases, scheme, pastCap);
   const drafts = new Map<string, Draft>();
   for (const action of actions) {
-    for (const share of sharesOf(action, actions, climber, scheme)) addShare(drafts, share, action, scheme);
+    for (const share of sharesOf(action, actions, climber, scheme)) {
+      drafts.set(share.key, withShare(drafts.get(share.key), share, action, scheme));
+    }
   }
   const rank = (action: RemediationAction) => actions.indexOf(action);
   const byOrder = (a: AnyChange, b: AnyChange) => CHANGE_ORDER.map((compare) => compare(a, b, rank)).find((order) => order !== 0) ?? 0;
