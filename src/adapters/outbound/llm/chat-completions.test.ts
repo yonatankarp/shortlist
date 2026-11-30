@@ -49,11 +49,12 @@ async function sent(report: ScanReport, options: SummarizerOptions = {}): Promis
 // The parts of a sent request body the tests read.
 type Message = { readonly role: string; readonly content: string };
 type JsonSchemaFormat = { readonly strict: boolean; readonly schema: Record<string, unknown> };
+type ResponseFormat = { readonly type: string; readonly json_schema: JsonSchemaFormat };
 type Body = {
   readonly model: string;
   readonly temperature: number;
   readonly messages: readonly Message[];
-  readonly response_format: { readonly type: string; readonly json_schema: JsonSchemaFormat };
+  readonly response_format: ResponseFormat;
 };
 
 // A sent change, as far as the tests read it.
@@ -117,7 +118,13 @@ describe("Requirement: A model may reword the plan", () => {
     const marked = finding({ name: "marked", version: "0.3.5", ranges: [AffectedRange.of({ fixed: v("4.0.10") })] });
     const plan = facts(await sent(prioritize([refreshable, marked], 10, [], npmVersionScheme, Releases.none()))).plan;
     const changes = plan.flatMap((line: SentLine) => line.changes ?? []);
-    assert.deepEqual(changes.map(({ change, marker }: SentChange) => `${change} ${marker}`), ["refresh undefined", "update [1]"]);
+    assert.deepEqual(
+      changes.map(({ change, marker }: SentChange) => ({ change, marker })),
+      [
+        { change: "refresh", marker: undefined },
+        { change: "update", marker: "[1]" },
+      ],
+    );
     assert.ok(!JSON.stringify(plan).includes('"marked"') && !JSON.stringify(plan).includes('"minimist"'), "no package name is sent");
   });
 
