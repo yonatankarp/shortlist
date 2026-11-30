@@ -1,5 +1,5 @@
 import semver from "semver";
-import { InRange, OtherVersion, SemverVersion, VersionKind, type VersionScheme } from "../../../domain/version-scheme.ts";
+import { InRange, OtherVersion, SemverVersion, type VersionScheme } from "../../../domain/version-scheme.ts";
 
 // npm's version rules, read by npm's own semver package with its default options, so a prerelease is in a range only
 // when the range names a prerelease of the same major, minor and patch. semver keeps the ranges it parsed, so a range
@@ -12,7 +12,7 @@ export const npmVersionScheme: VersionScheme = {
   compare: (a, b) => semver.compare(a.value, b.value),
   isBreaking,
   satisfies(version, range) {
-    if (version.kind === VersionKind.Other) return InRange.Unread;
+    if (version.semver === undefined) return InRange.Unread;
     if (semver.validRange(range) === null) return InRange.Unread; // latest, github:, npm: aliases, file:, URLs
     return semver.satisfies(version.value, range) ? InRange.Yes : InRange.No;
   },
