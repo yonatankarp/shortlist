@@ -1,12 +1,12 @@
 import type { Summarizer } from "../../../application/ports.ts";
 import { type AnyChange, type ChangeKind, Difficulty, type Group } from "../../../domain/change.ts";
-import { type PlanLine, planOf } from "../../../domain/plan.ts";
+import { type AnyPlanLine, type BlockedLine, type NeedsWorkLine, PlanLineKind, planOf, type TodayLine } from "../../../domain/plan.ts";
 import type { RemediationAction } from "../../../domain/remediation-action.ts";
 import type { ScanReport } from "../../../domain/scan-report.ts";
 import type { Severity } from "../../../domain/severity.ts";
 import { type MarkedChange, markedChanges, SUMMARY_LIMITS, type SummaryLimits } from "../../../domain/summary.ts";
 import { unreachable } from "../../../domain/unreachable.ts";
-import { discard, type Fetch } from "../http.ts";
+import { type AnyHttpFailure, type Fetch, fetchJson, HttpOutcomeKind, type RequestOptions } from "../http.ts";
 import { isRecord, parseJson } from "../json.ts";
 
 // The default of the limit config.ts reads from LLM_TIMEOUT_MS. The first request may wait while a local server loads
@@ -16,7 +16,7 @@ const DEFAULT_BASE_URL = "http://127.0.0.1:11434/v1"; // the usual address of a 
 const MAX_SUMMARY_LENGTH = 300; // an advisory's summary is untrusted text: enough to describe it, too little to steer
 const MAX_ACTIONS = 10; // per list, so a large report stays a small request
 const TEMPERATURE = 0; // the same facts give the same lines
-const LOOPBACK: ReadonlySet<string> = new Set(["localhost", "127.0.0.1", "[::1]"]);
+const LOOPBACK: readonly string[] = Object.freeze(["localhost", "127.0.0.1", "[::1]"]);
 
 export type ChatCompletionsConfig = {
   readonly baseUrl: string;
@@ -26,7 +26,7 @@ export type ChatCompletionsConfig = {
 
 const isWebUrl = (url: URL | null): url is URL => url?.protocol === "http:" || url?.protocol === "https:";
 // Plain HTTP to another machine.
-const crossesInPlainText = ({ protocol, hostname }: URL): boolean => protocol === "http:" && !LOOPBACK.has(hostname);
+const crossesInPlainText = ({ protocol, hostname }: URL): boolean => protocol === "http:" && !LOOPBACK.includes(hostname);
 
 // The base URL and key, as the checks read them.
 type ConfigCheck = { readonly url: URL | null; readonly apiKey: string | undefined };
@@ -34,13 +34,13 @@ type ConfigCheck = { readonly url: URL | null; readonly apiKey: string | undefin
 type ConfigRule = { readonly breaks: (check: ConfigCheck) => boolean; readonly message: string };
 
 // What stops the server from starting, checked in this order; the first that breaks is the error.
-const CONFIG_RULES: readonly ConfigRule[] = [
+const CONFIG_RULES: readonly ConfigRule[] = Object.freeze([
   { breaks: ({ url }) => !isWebUrl(url), message: "LLM_BASE_URL must be an http or https URL." },
   {
     breaks: ({ url, apiKey }) => apiKey !== undefined && isWebUrl(url) && crossesInPlainText(url),
     message: "LLM_API_KEY would be sent over plain HTTP. Use an https LLM_BASE_URL, or a server on this machine.",
   },
-];
+]);
 
 // The model from LLM_BASE_URL, LLM_MODEL and LLM_API_KEY; none without LLM_MODEL. Throws, so the server does not
 // start, for a base URL that is not http or https, or a key that would cross the network in plain text.
@@ -64,12 +64,12 @@ Answer with JSON only:
 Use only the facts given. Name a package only by its marker, as in "Update [1] first.", and never write a package's name: the marker is replaced by the name. Write square brackets only in a marker. Name only versions and advisory ids that appear in the facts. Write no links, code, commands, Markdown or line breaks, and never name the JSON fields.
 Do not use the word "exploit" unless some package has exploited true.`;
 
-const SCHEMA = {
+const SCHEMA = Object.freeze({
   type: "object",
-  properties: { lines: { type: "array", items: { type: "string" } } },
-  required: ["lines"],
+  properties: Object.freeze({ lines: Object.freeze({ type: "array", items: Object.freeze({ type: "string" }) }) }),
+  required: Object.freeze(["lines"]),
   additionalProperties: false,
-} as const;
+});
 
 // An advisory as the model reads it: its own words cleaned and capped.
 type AdvisoryFacts = { readonly id: string; readonly severity: Severity; readonly summary: string };
@@ -96,14 +96,17 @@ type ChangeFacts = {
   readonly fixes: readonly ActionFacts[];
 };
 
-type LinesWithChanges = Extract<PlanLine, { readonly kind: "today" | "needs work" }>;
-type LinesOfCounts = Exclude<PlanLine, LinesWithChanges | { readonly kind: "blocked" }>;
+type LinesWithChanges = TodayLine | NeedsWorkLine;
+type LinesOfCounts = Exclude<AnyPlanLine, LinesWithChanges | BlockedLine>;
+
+// What the model is sent: the plan's facts, one per line, in order.
+type PlanFacts = { readonly plan: readonly LineFacts[] };
 
 // A line of the plan as facts: its changes in full, its counts as they are.
 type LineFacts =
   | LinesOfCounts
   | { readonly kind: LinesWithChanges["kind"]; readonly changes: readonly ChangeFacts[] }
-  | { readonly kind: "blocked"; readonly noFix: readonly ChangeFacts[]; readonly overrides: readonly ChangeFacts[] };
+  | { readonly kind: BlockedLine["kind"]; readonly noFix: readonly ChangeFacts[]; readonly overrides: readonly ChangeFacts[] };
 
 // Only what the rules decided about an action, and each advisory's own words cleaned and capped. Never the
 // repository or its code, and no package name: the model names a package by its change's marker.
@@ -124,12 +127,12 @@ function facts(action: RemediationAction): ActionFacts {
 }
 
 // The model reads each difficulty in words.
-const DIFFICULTY_WORDS: Readonly<Record<Difficulty, string>> = {
+const DIFFICULTY_WORDS: Readonly<Record<Difficulty, string>> = Object.freeze({
   [Difficulty.Remove]: "remove",
   [Difficulty.DropIn]: "drop-in",
   [Difficulty.CodeChanges]: "may need code changes",
   [Difficulty.NoFix]: "no fix yet",
-};
+});
 
 function changeFacts(change: AnyChange, marked: readonly MarkedChange[]): ChangeFacts {
   const { kind, from, to, difficulty, group, items } = change;
@@ -147,26 +150,42 @@ function changeFacts(change: AnyChange, marked: readonly MarkedChange[]): Change
 const changesOf = (changes: readonly AnyChange[], marked: readonly MarkedChange[]): readonly ChangeFacts[] =>
   changes.map((change) => changeFacts(change, marked));
 
-function lineFacts(line: PlanLine, marked: readonly MarkedChange[]): LineFacts {
+// A plan line in the facts the model reads. How a line is sent is this adapter's own format, so it switches over every
+// kind, as Kotlin's `when` over a sealed class does.
+function lineFacts(line: AnyPlanLine, marked: readonly MarkedChange[]): LineFacts {
   switch (line.kind) {
-    case "clean":
-    case "waiting":
-    case "quick wins":
-    case "risk":
+    case PlanLineKind.Clean:
+    case PlanLineKind.Waiting:
+    case PlanLineKind.QuickWins:
+    case PlanLineKind.Risk:
       return line;
-    case "today":
-    case "needs work":
-      return { ...line, changes: changesOf(line.changes.slice(0, MAX_ACTIONS), marked) };
-    case "blocked":
+    case PlanLineKind.Today:
+    case PlanLineKind.NeedsWork:
+      return { kind: line.kind, changes: changesOf(line.changes.slice(0, MAX_ACTIONS), marked) };
+    case PlanLineKind.Blocked:
       return { kind: line.kind, noFix: changesOf(line.noFix, marked), overrides: changesOf(line.overrides, marked) };
     default:
       return unreachable(line);
   }
 }
 
-// How a request that never got an answer failed, by the error's name; any other is a server that could not be reached.
-const FETCH_FAILURES: Readonly<Record<string, string>> = { TimeoutError: "The model server did not answer in time." };
-const UNREACHABLE = "The model server could not be reached.";
+const NOT_THE_JSON = "The model's answer was not the JSON asked for.";
+
+// How the request failed, in the summarizer's own words: nothing the server sent reaches them.
+function failureMessage(failure: AnyHttpFailure): string {
+  switch (failure.kind) {
+    case HttpOutcomeKind.Refused:
+      return `The model server answered HTTP ${failure.status}.`;
+    case HttpOutcomeKind.TimedOut:
+      return "The model server did not answer in time.";
+    case HttpOutcomeKind.Unreachable:
+      return "The model server could not be reached.";
+    case HttpOutcomeKind.Unreadable:
+      return NOT_THE_JSON;
+    default:
+      return unreachable(failure);
+  }
+}
 
 type ChatCompletionsOptions = ChatCompletionsConfig & {
   readonly fetch: Fetch;
@@ -191,27 +210,24 @@ export class ChatCompletionsSummarizer implements Summarizer {
 
   async summarize(report: ScanReport): Promise<readonly string[]> {
     const marked = markedChanges(report);
-    const response = await this.#ask({ plan: planOf(report).map((line) => lineFacts(line, marked)) });
-    if (!response.ok) {
-      await discard(response);
-      throw new Error(`The model server answered HTTP ${response.status}.`);
-    }
-    return linesOf(parseJson(await response.text().catch(() => "")));
-  }
-
-  // Sends the facts to the model with the rules, asking for the lines as JSON.
-  #ask(facts: unknown): Promise<Response> {
-    return this.#fetch(`${this.#config.baseUrl}/chat/completions`, this.#requestOf(facts)).catch((error: unknown) => {
-      throw new Error(FETCH_FAILURES[error instanceof Error ? error.name : ""] ?? UNREACHABLE);
+    const facts: PlanFacts = { plan: planOf(report).map((line) => lineFacts(line, marked)) };
+    const outcome = await fetchJson(this.#fetch, `${this.#config.baseUrl}/chat/completions`, this.#requestOf(facts));
+    return outcome.read({
+      json: linesOf,
+      failed: (failure) => {
+        throw new Error(failureMessage(failure));
+      },
     });
   }
 
-  #requestOf(facts: unknown): RequestInit {
+  // The facts for the model with the rules, asking for the lines as JSON.
+  #requestOf(facts: PlanFacts): RequestOptions {
     const { model, apiKey } = this.#config;
     return {
+      timeoutMs: this.#timeoutMs,
       method: "POST",
-      headers: { "content-type": "application/json", ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}) },
-      body: JSON.stringify({
+      headers: apiKey ? { authorization: `Bearer ${apiKey}` } : {},
+      body: {
         model,
         temperature: TEMPERATURE,
         messages: [
@@ -219,8 +235,7 @@ export class ChatCompletionsSummarizer implements Summarizer {
           { role: "user", content: JSON.stringify(facts) },
         ],
         response_format: { type: "json_schema", json_schema: { name: "plan", strict: true, schema: SCHEMA } },
-      }),
-      signal: AbortSignal.timeout(this.#timeoutMs),
+      },
     };
   }
 }
@@ -231,7 +246,7 @@ function linesOf(body: unknown): readonly string[] {
   const answer = typeof content === "string" ? parseJson(content) : undefined;
   const lines = isRecord(answer) && Array.isArray(answer.lines) ? answer.lines : undefined;
   if (!lines?.every((line): line is string => typeof line === "string")) {
-    throw new Error("The model's answer was not the JSON asked for.");
+    throw new Error(NOT_THE_JSON);
   }
   return Object.freeze(lines.map((line) => line.trim()));
 }
