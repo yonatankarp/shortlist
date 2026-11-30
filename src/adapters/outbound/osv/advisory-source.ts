@@ -25,7 +25,7 @@ export const DETAILS_AT_ONCE = 16;
 const API = "https://api.osv.dev/v1";
 const ECOSYSTEM = "npm";
 const RANGE_TYPE = "SEMVER";
-const QUERIES_PER_BATCH = 1000; // OSV.dev's own limit on the queries in one querybatch request
+const QUERIES_PER_BATCH = 1000; // OSV.dev rejects a querybatch request with more queries than this
 const FROM_FIRST_VERSION = "0"; // an introduced event of "0" means affected from the first version
 const NOT_FOUND = 404;
 const NO_IDS: ReadonlySet<string> = new Set();
@@ -51,8 +51,11 @@ type OsvAdvisorySourceOptions = {
 // An advisory record OSV.dev sent, whose id was checked.
 type OsvRecord = Readonly<Record<string, unknown>> & { readonly id: string };
 
-// The records of the ids whose details were found, by id.
-type Records = ReadonlyMap<string, OsvRecord>;
+// One advisory as the domain reads it for one package, from what its details answered.
+type RecordFor = (name: string) => AnyAdvisoryRecord;
+
+// How to read each advisory for a package, by id.
+type Records = ReadonlyMap<string, RecordFor>;
 
 // One advisory id that querybatch listed for one name@version.
 type Listed = { readonly key: string; readonly id: string };
@@ -96,17 +99,13 @@ export class OsvAdvisorySource implements AdvisorySource {
 
   // One dependency's advisories, by the domain's skip rules, with each skipped advisory logged with its cause.
   #matchOne(dependency: Dependency, ids: ReadonlySet<string>, records: Records): DependencyAdvisories {
-    const read = [...ids].map((id) => this.#recordFor(id, records.get(id), dependency.name));
+    // Every listed id was fetched, so the fallback only satisfies the map's type.
+    const read = [...ids].map((id) => (records.get(id) ?? notFound(id))(dependency.name));
     const matched = DependencyAdvisories.read(dependency, read);
     for (const { id, kind } of matched.skipped) {
       this.#logger.warn(`Skipped ${printable(id)} for ${printable(dependency.name)}: ${skip(kind, id).reason}.`);
     }
     return matched;
-  }
-
-  // The domain's record of one advisory for one package: not found when its details answered 404.
-  #recordFor(id: string, record: OsvRecord | undefined, name: string): AnyAdvisoryRecord {
-    return record ? foundRecordOf(record, name, this.#ids) : NotFoundAdvisoryRecord.of(id);
   }
 
   // The advisory ids per name@version, QUERIES_PER_BATCH queries at a time.
@@ -142,21 +141,28 @@ export class OsvAdvisorySource implements AdvisorySource {
 
   // At most detailsAtOnce requests in flight. The first failure stops the others from starting; a 404 is no failure.
   async #details(ids: readonly string[]): Promise<Records> {
-    const records = new Map<string, OsvRecord>();
+    const records = new Map<string, RecordFor>();
     await eachAtMost(ids, this.#detailsAtOnce, async (id) => {
-      const record = await this.#detail(id);
-      if (record) records.set(id, record);
+      records.set(id, await this.#detail(id));
     });
     return records;
   }
 
-  // One advisory's record, or none when OSV.dev answers 404.
-  async #detail(id: string): Promise<OsvRecord | undefined> {
+  // How to read one advisory for a package: from its record, or as not found when OSV.dev answers 404.
+  async #detail(id: string): Promise<RecordFor> {
     const response = await send(this.#fetch, `${API}/vulns/${encodeURIComponent(id)}`, this.#request);
-    if (response.status !== NOT_FOUND) return recordOf(await readJson(response, DataSource.AdvisoryDatabase));
-    await discard(response);
-    return undefined;
+    if (response.status === NOT_FOUND) {
+      await discard(response);
+      return notFound(id);
+    }
+    const record = recordOf(await readJson(response, DataSource.AdvisoryDatabase));
+    return (name) => foundRecordOf(record, name, this.#ids);
   }
+}
+
+// An advisory whose details OSV.dev could not find, for any package.
+function notFound(id: string): RecordFor {
+  return () => NotFoundAdvisoryRecord.of(id);
 }
 
 // Throws unless the value is a record with an id.
