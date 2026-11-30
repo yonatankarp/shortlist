@@ -17,7 +17,8 @@ import type { AdvisoryMatch, Dependency, Hop } from "../src/domain/finding.ts";
 import type { Releases } from "../src/domain/change.ts";
 import { LockfileContents } from "../src/domain/lockfile.ts";
 import { MAX_REGISTRY_NAMES } from "../src/domain/prioritize.ts";
-import { type AnyScan, type CompletedScan, type FailedScan, ScanKind } from "../src/domain/scan.ts";
+import type { RepoRef } from "../src/domain/repo-ref.ts";
+import { type AnyScan, type CompletedScan, type FailedScan, type OpenScan, ScanKind } from "../src/domain/scan.ts";
 import { ScanId } from "../src/domain/scan-id.ts";
 import type { ScanReport } from "../src/domain/scan-report.ts";
 import { SUMMARY_LIMITS, type SummaryLimits } from "../src/domain/summary.ts";
@@ -145,6 +146,10 @@ export class FakeScanRepository implements ScanRepository {
 
   get(id: string): AnyScan | undefined {
     return this.#scans.get(id);
+  }
+
+  unfinished(repo: RepoRef): OpenScan | undefined {
+    return [...this.#scans.values()].find((scan): scan is OpenScan => !scan.ended && scan.repo.equals(repo));
   }
 
   watch(id: string, listener: (scan: AnyScan) => void): () => void {

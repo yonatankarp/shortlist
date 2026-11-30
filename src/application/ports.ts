@@ -3,7 +3,7 @@ import type { AdvisoryMatch, Dependency } from "../domain/finding.ts";
 import type { Releases } from "../domain/change.ts";
 import type { LockfileContents } from "../domain/lockfile.ts";
 import type { RepoRef } from "../domain/repo-ref.ts";
-import type { AnyScan } from "../domain/scan.ts";
+import type { AnyScan, OpenScan } from "../domain/scan.ts";
 import type { ScanId } from "../domain/scan-id.ts";
 import type { ScanReport } from "../domain/scan-report.ts";
 import type { SkippedAdvisory } from "../domain/skipped.ts";
@@ -47,6 +47,8 @@ export interface Summarizer {
 export interface ScanRepository {
   save(scan: AnyScan): void;
   get(id: string): AnyScan | undefined;
+  // The repository's scan that has not ended, if it has one.
+  unfinished(repo: RepoRef): OpenScan | undefined;
   // Calls the listener with every Scan saved under this id from now on. Returns the way to stop.
   watch(id: string, listener: (scan: AnyScan) => void): () => void;
 }
