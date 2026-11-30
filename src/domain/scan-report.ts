@@ -52,8 +52,8 @@ function criticalWaitingIn(canWait: readonly RemediationAction[], verdict: Verdi
 
 // What a completed scan tells the customer. Each list is in rank order. It stores only what it is made from, and
 // works out its verdict, the critical advisories waiting and every action when they are read. ScanReport.of
-// freezes the report, copies of its lists and the actions in them, shallowly, because a report is shared between
-// Scan versions and handed whole to adapters.
+// freezes the report and copies of its lists, because a report is shared between Scan versions and handed whole to
+// adapters; each action is frozen already.
 export class ScanReport {
   readonly fixFirst: readonly RemediationAction[];
   readonly canWait: readonly RemediationAction[];
@@ -86,8 +86,7 @@ export class ScanReport {
   }
 
   static of(report: ScanReportOf): ScanReport {
-    const frozenCopy = (actions: readonly RemediationAction[]) =>
-      Object.freeze(actions.map((action) => Object.freeze(action)));
+    const frozenCopy = (actions: readonly RemediationAction[]) => Object.freeze([...actions]);
     const fixFirst = frozenCopy(report.fixFirst);
     const canWait = frozenCopy(report.canWait);
     const skipped = Object.freeze([...report.skipped]);

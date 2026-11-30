@@ -106,7 +106,6 @@ describe("Requirement: A failed scan keeps its step", () => {
 // bson, critical, comes in through mongodb → mongodb-core, and only mongodb 3.1.13 brings a fixed one.
 const BSON = dependency("bson", "1.0.9", {
   direct: false,
-  path: ["mongodb", "mongodb-core", "bson"],
   ways: [
     [
       { name: "mongodb", version: v("3.1.1"), range: "^3.1.0" },
@@ -145,7 +144,7 @@ describe("Requirement: Registry lookups are bounded", () => {
   test("Scenario: Past the cap", async () => {
     // One urgent nested package, and three that can wait, each through a direct dependency of its own: eight names.
     const nested = (name: string, parent: string) =>
-      dependency(name, "1.0.0", { direct: false, path: [parent, name], ways: [[{ name: parent, version: v("1.0.0"), range: "^1.0.0" }, { name, version: v("1.0.0"), range: "1.0.0" }]], wanted: ["1.0.0"] });
+      dependency(name, "1.0.0", { direct: false, ways: [[{ name: parent, version: v("1.0.0"), range: "^1.0.0" }, { name, version: v("1.0.0"), range: "1.0.0" }]], wanted: ["1.0.0"] });
     const waiting = Array.from({ length: 3 }, (_, index) => nested(`wait-${index}`, `parent-${index}`));
     const matches = Object.fromEntries([["urgent@1.0.0", [{ ...advisory("GHSA-urgent"), severity: Severity.High }]], ...waiting.map(({ name }) => [`${name}@1.0.0`, [advisory(`GHSA-${name}`)]])]);
     const registry = new FakeRegistry();

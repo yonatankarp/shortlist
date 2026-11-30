@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { RecordingLogger } from "../../../../test/application-support.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
 import { FailureKind } from "../../../domain/failure.ts";
-import type { Dependency } from "../../../domain/finding.ts";
+import type { Dependency } from "../../../domain/lockfile.ts";
 import { skip, SkippedKind } from "../../../domain/skipped.ts";
 import { readPackageLock } from "./package-lock.ts";
 

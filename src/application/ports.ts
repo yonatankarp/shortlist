@@ -1,7 +1,7 @@
 // The ports the use cases need, one per external capability. Adapters implement them; tests fake them.
-import type { AdvisoryMatch, Dependency } from "../domain/finding.ts";
+import type { AdvisoryMatch } from "../domain/finding.ts";
 import type { Releases } from "../domain/change.ts";
-import type { LockfileContents } from "../domain/lockfile.ts";
+import type { Dependency, LockfileContents } from "../domain/lockfile.ts";
 import type { RepoRef } from "../domain/repo-ref.ts";
 import type { AnyScan, OpenScan } from "../domain/scan.ts";
 import type { ScanId } from "../domain/scan-id.ts";

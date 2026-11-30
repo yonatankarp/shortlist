@@ -3,7 +3,8 @@
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import { AffectedRange, Finding, type Hop } from "../src/domain/finding.ts";
 import type { DependencyRanges, Change, Release, Releases } from "../src/domain/change.ts";
-import { distinctAdvisoriesOf, type RemediationAction } from "../src/domain/remediation-action.ts";
+import { Dependency } from "../src/domain/lockfile.ts";
+import { distinctAdvisoriesOf, RemediationAction } from "../src/domain/remediation-action.ts";
 import type { ScanReport } from "../src/domain/scan-report.ts";
 import { Severity } from "../src/domain/severity.ts";
 import { upgradeTarget } from "../src/domain/upgrade-target.ts";
@@ -54,8 +55,6 @@ export type FindingSpec = {
   malicious?: boolean;
   direct?: boolean;
   dev?: boolean;
-  path?: string[];
-  otherWays?: number;
   ways?: Hop[][];
   wanted?: string[];
   ranges?: AffectedRange[];
@@ -74,15 +73,13 @@ export function finding({
   malicious = false,
   direct = true,
   dev = false,
-  path = [],
-  otherWays = 0,
   ways = [],
   wanted = [],
   ranges = fixedIn("99.0.0"),
 }: FindingSpec = {}): Finding {
   return Finding.of(
     {
-      dependency: { name, version: v(version), direct, dev, path, otherWays, ways, wanted },
+      dependency: Dependency.of({ name, version: v(version), direct, dev, ways, wanted }),
       advisory: { id, cveAliases, cweIds, summary, severity, exploited, malicious },
       ranges,
     },
@@ -96,24 +93,9 @@ export const malicious = (spec: FindingSpec = {}): Finding =>
 
 // The action the ranking makes of one finding's package, so changes can be planned from findings without ranking them.
 export function actionFor(found: Finding): RemediationAction {
-  const { dependency, advisory } = found;
+  const { dependency } = found;
   const { target, resolved, unfixed } = upgradeTarget(dependency.version, [found], npmVersionScheme);
-  return {
-    name: dependency.name,
-    from: dependency.version,
-    to: target,
-    direct: dependency.direct,
-    dev: dependency.dev,
-    severity: advisory.severity,
-    exploited: advisory.exploited,
-    malicious: advisory.malicious,
-    advisoriesResolved: resolved,
-    unfixed,
-    path: dependency.path,
-    otherWays: dependency.otherWays,
-    ways: dependency.ways,
-    wanted: dependency.wanted,
-  };
+  return RemediationAction.of({ dependency, to: target, advisoriesResolved: resolved, unfixed });
 }
 
 // What a change touches and fixes, in a line: "update mongodb 2.2.36 → 3.1.13: mongodb, bson".

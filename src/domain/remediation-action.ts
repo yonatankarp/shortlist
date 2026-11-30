@@ -1,37 +1,80 @@
-import type { Advisory, Hop } from "./finding.ts";
-import { Severity } from "./severity.ts";
+import type { Advisory } from "./finding.ts";
+import type { Dependency, Way } from "./lockfile.ts";
+import { mostSevere, Severity } from "./severity.ts";
 import type { SemverVersion } from "./version-scheme.ts";
 
+type RemediationActionOf = Pick<RemediationAction, "dependency" | "to" | "advisoriesResolved" | "unfixed">;
+
 // Updating one installed package version to the lowest fixed version no fixable advisory affects, or, for a
-// malicious package without one, removing it.
-export type RemediationAction = {
-  readonly name: string;
-  readonly from: SemverVersion;
+// malicious package without one, removing it. It stores its Dependency, its target and its advisories; the rest
+// follows from them. RemediationAction.of freezes it and copies of its lists.
+export class RemediationAction {
+  readonly dependency: Dependency;
   readonly to: SemverVersion | undefined;
-  readonly direct: boolean;
-  readonly dev: boolean;
-  readonly severity: Severity; // its most severe advisory
-  readonly exploited: boolean; // any of its advisories is
-  readonly malicious: boolean; // any of its advisories is
   readonly advisoriesResolved: readonly Advisory[];
   // Not empty marks the action "no fix yet": some advisory has no fix the target reaches. An action with a
   // target still counts as having a fix.
   readonly unfixed: readonly Advisory[];
-  readonly path: readonly string[]; // empty when direct
-  readonly otherWays: number;
-  readonly ways: readonly (readonly Hop[])[]; // as its Dependency has them
-  readonly wanted: readonly string[];
-};
 
-// Every advisory on it: those its target resolves, then those it does not.
-export const advisoriesOf = ({ advisoriesResolved, unfixed }: RemediationAction): readonly Advisory[] => [
-  ...advisoriesResolved,
-  ...unfixed,
-];
+  private constructor({ dependency, to, advisoriesResolved, unfixed }: RemediationActionOf) {
+    this.dependency = dependency;
+    this.to = to;
+    this.advisoriesResolved = Object.freeze([...advisoriesResolved]);
+    this.unfixed = Object.freeze([...unfixed]);
+  }
+
+  static of(action: RemediationActionOf): RemediationAction {
+    return Object.freeze(new RemediationAction(action));
+  }
+
+  get name(): string {
+    return this.dependency.name;
+  }
+
+  get from(): SemverVersion {
+    return this.dependency.version;
+  }
+
+  get direct(): boolean {
+    return this.dependency.direct;
+  }
+
+  get dev(): boolean {
+    return this.dependency.dev;
+  }
+
+  get ways(): readonly Way[] {
+    return this.dependency.ways;
+  }
+
+  get wanted(): readonly string[] {
+    return this.dependency.wanted;
+  }
+
+  // Every advisory on it: those its target resolves, then those it does not.
+  get advisories(): readonly Advisory[] {
+    return Object.freeze([...this.advisoriesResolved, ...this.unfixed]);
+  }
+
+  // Its most severe advisory's; an action always has one.
+  get severity(): Severity {
+    return mostSevere(this.advisories.map((advisory) => advisory.severity));
+  }
+
+  // Any of its advisories is.
+  get exploited(): boolean {
+    return this.advisories.some((advisory) => advisory.exploited);
+  }
+
+  // Any of its advisories is.
+  get malicious(): boolean {
+    return this.advisories.some((advisory) => advisory.malicious);
+  }
+}
 
 // Every advisory on the actions once, by its id: one affecting two installed versions counts once.
 export const distinctAdvisoriesOf = (actions: readonly RemediationAction[]): Advisory[] =>
-  [...new Map(actions.flatMap(advisoriesOf).map((advisory) => [advisory.id, advisory])).values()];
+  [...new Map(actions.flatMap((action) => action.advisories).map((advisory) => [advisory.id, advisory])).values()];
 
 // The one alarm rule: malicious, or known to be exploited. It is urgent at critical, and first in the plan.
 export const isAlarming = ({ malicious, exploited }: RemediationAction): boolean => malicious || exploited;

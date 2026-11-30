@@ -1,8 +1,9 @@
-import { type Dependency, type Finding, packageKey } from "./finding.ts";
+import { type Finding, packageKey } from "./finding.ts";
 import { planChanges, registryNames, type Releases, Urgency } from "./change.ts";
-import { type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
+import type { Dependency } from "./lockfile.ts";
+import { RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
 import { ScanReport } from "./scan-report.ts";
-import { mostSevere, severityRank } from "./severity.ts";
+import { severityRank } from "./severity.ts";
 import type { Skipped } from "./skipped.ts";
 import { upgradeTarget } from "./upgrade-target.ts";
 import { compareText, type VersionScheme } from "./version-scheme.ts";
@@ -22,22 +23,7 @@ function groupByInstalledVersion(findings: readonly Finding[]): Group[] {
 
 function toAction({ dependency, findings }: Group, scheme: VersionScheme): RemediationAction {
   const { target, resolved, unfixed } = upgradeTarget(dependency.version, findings, scheme);
-  return {
-    name: dependency.name,
-    from: dependency.version,
-    to: target,
-    direct: dependency.direct,
-    dev: dependency.dev,
-    severity: mostSevere(findings.map((finding) => finding.advisory.severity)),
-    exploited: findings.some((finding) => finding.advisory.exploited),
-    malicious: findings.some((finding) => finding.advisory.malicious),
-    advisoriesResolved: resolved,
-    unfixed,
-    path: dependency.path,
-    otherWays: dependency.otherWays,
-    ways: dependency.ways,
-    wanted: dependency.wanted,
-  };
+  return RemediationAction.of({ dependency, to: target, advisoriesResolved: resolved, unfixed });
 }
 
 type Comparator = (a: RemediationAction, b: RemediationAction, scheme: VersionScheme) => number;

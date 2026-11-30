@@ -13,9 +13,9 @@ import type {
 } from "../src/application/ports.ts";
 import { ScanRunner } from "../src/application/scan-runner.ts";
 import { ScanService } from "../src/application/scan-service.ts";
-import type { AdvisoryMatch, Dependency, Hop } from "../src/domain/finding.ts";
+import type { AdvisoryMatch, Hop } from "../src/domain/finding.ts";
 import type { Releases } from "../src/domain/change.ts";
-import { LockfileContents } from "../src/domain/lockfile.ts";
+import { Dependency, LockfileContents } from "../src/domain/lockfile.ts";
 import { MAX_REGISTRY_NAMES } from "../src/domain/prioritize.ts";
 import type { RepoRef } from "../src/domain/repo-ref.ts";
 import { type AnyScan, type CompletedScan, type FailedScan, type OpenScan, ScanKind } from "../src/domain/scan.ts";
@@ -24,8 +24,8 @@ import type { ScanReport } from "../src/domain/scan-report.ts";
 import { SUMMARY_LIMITS, type SummaryLimits } from "../src/domain/summary.ts";
 import { v } from "./domain-support.ts";
 
-export function dependency(name: string, version: string, { direct = true, dev = false, path = [] as string[], otherWays = 0, ways = [] as Hop[][], wanted = [] as string[] } = {}): Dependency {
-  return { name, version: v(version), direct, dev, path, otherWays, ways, wanted };
+export function dependency(name: string, version: string, { direct = true, dev = false, ways = [] as Hop[][], wanted = [] as string[] } = {}): Dependency {
+  return Dependency.of({ name, version: v(version), direct, dev, ways, wanted });
 }
 
 export function lockfile(...dependencies: Dependency[]): LockfileContents {

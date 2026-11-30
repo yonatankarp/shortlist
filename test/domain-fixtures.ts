@@ -17,7 +17,6 @@ export const bsonViaMongodb = (variant: FindingSpec = {}): Finding =>
     cveAliases: ["CVE-2020-7610"],
     severity: Severity.Critical,
     direct: false,
-    path: ["mongodb", "mongodb-core", "bson"],
     ways: [way("mongodb@3.1.1 ^3.1.0", "mongodb-core@3.1.0 3.1.0", "bson@1.0.9 ~1.0.4")],
     wanted: ["~1.0.4"],
     ranges: fixedIn("1.1.4"),
