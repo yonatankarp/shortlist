@@ -2,7 +2,8 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { finding, v } from "../../test/domain-support.ts";
-import { AffectedRange, Finding, InvalidFinding } from "./finding.ts";
+import { AdvisoryMatch, AffectedRange, Finding, InvalidFinding } from "./finding.ts";
+import { KnownExploited } from "./known-exploited.ts";
 import { Dependency } from "./lockfile.ts";
 import { Severity } from "./severity.ts";
 
@@ -36,6 +37,12 @@ describe("AffectedRange", () => {
     assert.ok(!affects(range, "1.2.6"));
   });
 
+  test("cannot be changed", () => {
+    const range = AffectedRange.of({ introduced: v("1.0.0"), fixed: v("1.0.1") });
+    assert.ok(Object.isFrozen(range));
+    assert.throws(() => Object.assign(range, { fixed: v("9.0.0") }), TypeError);
+  });
+
   test("without an end, affects every version from where it starts", () => {
     const range = AffectedRange.of({ introduced: v("2.0.0") });
     assert.ok(!affects(range, "1.9.9"));
@@ -63,18 +70,31 @@ describe("Finding", () => {
 
 const JQUERY = Dependency.of({ name: "jquery", version: v("3.4.1"), direct: true, dev: false, ways: [], wanted: [] });
 const matchOf = (cveAliases: string[], ranges = [AffectedRange.of({})]) =>
-  ({ id: "GHSA-1", cveAliases, cweIds: [], summary: "XSS", severity: Severity.Moderate, malicious: false, ranges });
+  AdvisoryMatch.of({ id: "GHSA-1", cveAliases, cweIds: [], summary: "XSS", severity: Severity.Moderate, malicious: false, ranges });
+
+describe("AdvisoryMatch", () => {
+  test("cannot be changed, nor its lists, nor through the lists it was given", () => {
+    const cveAliases = ["CVE-2020-11023"];
+    const ranges = [AffectedRange.of({})];
+    const match = AdvisoryMatch.of({ id: "GHSA-1", cveAliases, cweIds: ["CWE-79"], summary: "XSS", severity: Severity.Moderate, malicious: false, ranges });
+    cveAliases.push("CVE-0000-0000");
+    ranges.pop();
+    assert.deepEqual(match.cveAliases, ["CVE-2020-11023"]);
+    assert.equal(match.ranges.length, 1);
+    for (const value of [match, match.cveAliases, match.cweIds, match.ranges]) assert.ok(Object.isFrozen(value));
+  });
+});
 
 describe("Requirement: Not affecting is a checked answer, not a skip", () => {
   test("Finding.affecting answers none when no range holds the installed version", () => {
     const fixedBefore = [AffectedRange.of({ fixed: v("3.4.0") })];
-    assert.equal(Finding.affecting(JQUERY, matchOf([], fixedBefore), new Set(), npmVersionScheme), undefined);
+    assert.equal(Finding.affecting(JQUERY, matchOf([], fixedBefore), KnownExploited.of([]), npmVersionScheme), undefined);
   });
 });
 
 describe("Requirement: Exploited status comes from KEV", () => {
   test("an advisory is exploited when one of its CVE aliases is in the catalog, and only then", () => {
-    const exploited = (cveAliases: string[]) => Finding.affecting(JQUERY, matchOf(cveAliases), new Set(["CVE-2020-11023"]), npmVersionScheme)?.advisory.exploited;
+    const exploited = (cveAliases: string[]) => Finding.affecting(JQUERY, matchOf(cveAliases), KnownExploited.of(["CVE-2020-11023"]), npmVersionScheme)?.advisory.exploited;
     assert.deepEqual([[], ["CVE-2021-0001"], ["CVE-2021-0001", "CVE-2020-11023"]].map(exploited), [false, false, true]);
   });
 });
