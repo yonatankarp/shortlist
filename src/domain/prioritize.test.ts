@@ -10,7 +10,7 @@ import {
   toughCookieViaRequest,
 } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
-import { Difficulty } from "./change.ts";
+import { Difficulty, Releases } from "./change.ts";
 import { MAX_REGISTRY_NAMES, prioritize, rankActions, registryNamesOf, reportOf } from "./prioritize.ts";
 import { Reason, reasonOf } from "./remediation-action.ts";
 import { type ScanReport, Verdict } from "./scan-report.ts";
@@ -22,7 +22,7 @@ const everyVersion = AffectedRange.of({});
 
 
 function review(findings: Finding[], packagesChecked = 412): ScanReport {
-  return prioritize(findings, packagesChecked, [], npmVersionScheme, new Map());
+  return prioritize(findings, packagesChecked, [], npmVersionScheme, Releases.none());
 }
 
 function onlyAction(findings: Finding[]) {
@@ -73,7 +73,7 @@ describe("Requirement: Findings become actions", () => {
 
   test("the report keeps the packages checked, the distinct advisories and what was skipped", () => {
     const skipped = [skip(SkippedKind.Git, "left-pad")];
-    const report = prioritize([finding({ name: "a", id: "A" }), finding({ name: "b", id: "A" })], 120, skipped, npmVersionScheme, new Map());
+    const report = prioritize([finding({ name: "a", id: "A" }), finding({ name: "b", id: "A" })], 120, skipped, npmVersionScheme, Releases.none());
     assert.equal(report.packagesChecked, 120);
     assert.equal(distinctAdvisories(report), 1);
     assert.deepEqual(report.skipped, skipped);
@@ -400,9 +400,9 @@ describe("Requirement: Registry lookups are bounded", () => {
   test("the review keeps its cap, and counts the changes that name the package itself because their names fell past it", () => {
     const qs = finding({ name: "qs", version: "6.5.2", severity: Severity.Moderate, direct: false, ways: [way("express@4.0.0 ^4.0.0", "qs@6.5.2 6.5.2")], wanted: ["6.5.2"], ranges: fixedIn("6.5.3") });
     const ranked = rankActions([qs, bsonViaMongodb()], npmVersionScheme);
-    const pastCap = (max: number) => reportOf(ranked, 2, [], npmVersionScheme, new Map(), max);
+    const pastCap = (max: number) => reportOf(ranked, 2, [], npmVersionScheme, Releases.none(), max);
     assert.deepEqual([0, 3, 10].map((max) => pastCap(max).changesPastCap), [2, 1, 0], "both lists count; a name asked for but not read does not");
     assert.equal(pastCap(3).maxRegistryNames, 3);
-    assert.equal(prioritize([qs], 1, [], npmVersionScheme, new Map()).maxRegistryNames, MAX_REGISTRY_NAMES);
+    assert.equal(prioritize([qs], 1, [], npmVersionScheme, Releases.none()).maxRegistryNames, MAX_REGISTRY_NAMES);
   });
 });

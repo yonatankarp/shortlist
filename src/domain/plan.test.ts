@@ -4,7 +4,7 @@ import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { finding, fixedIn, registry, v } from "../../test/domain-support.ts";
 import { flatmapStreamViaEventStream, REQUEST_RELEASES, toughCookieViaRequest } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
-import type { Change, Releases } from "./change.ts";
+import { type Change, Releases } from "./change.ts";
 import { type PlanLine, planOf } from "./plan.ts";
 import { prioritize } from "./prioritize.ts";
 import { Severity } from "./severity.ts";
@@ -29,7 +29,7 @@ const APP: Finding[] = [
   finding({ name: "debug", version: "2.6.8", severity: Severity.Moderate, ranges: fixedIn("2.6.9") }),
 ];
 
-const plan = (findings: readonly Finding[], releases: Releases = new Map()) => planOf(prioritize(findings, 120, [], npmVersionScheme, releases));
+const plan = (findings: readonly Finding[], releases: Releases = Releases.none()) => planOf(prioritize(findings, 120, [], npmVersionScheme, releases));
 const names = (changes: readonly Change[]) => changes.map(({ name, items }) => name ?? items[0]?.action.name);
 
 // A line with its changes as names, so a test reads what the line is about.

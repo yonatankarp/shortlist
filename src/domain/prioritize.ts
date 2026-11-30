@@ -14,12 +14,17 @@ type Group = { readonly dependency: Dependency; readonly findings: readonly Find
 // The lockfile adapter already merged each name and version into one Dependency, so a group only collects
 // its findings, keeping the first of each advisory.
 function groupByInstalledVersion(findings: readonly Finding[]): Group[] {
-  const groups = Map.groupBy(findings, ({ dependency }) => packageKey(dependency));
-  return [...groups.values()].map((listed) => ({
-    dependency: listed[0]!.dependency, // Map.groupBy makes no empty group
-    findings: [...Map.groupBy(listed, ({ advisory }) => advisory.id).values()].map(([first]) => first!),
-  }));
+  return [...Map.groupBy(findings, ({ dependency }) => packageKey(dependency)).values()].flatMap(groupOf);
 }
+
+// The group of findings of one installed version; none for no findings, which Map.groupBy never makes.
+function groupOf(listed: readonly Finding[]): Group[] {
+  const [first] = listed;
+  return first ? [{ dependency: first.dependency, findings: firstOfEachAdvisory(listed) }] : [];
+}
+
+const firstOfEachAdvisory = (listed: readonly Finding[]): Finding[] =>
+  [...Map.groupBy(listed, ({ advisory }) => advisory.id).values()].flatMap(([first]) => (first ? [first] : []));
 
 function toAction({ dependency, findings }: Group, scheme: VersionScheme): RemediationAction {
   const { target, resolved, unfixed } = upgradeTarget(dependency.version, findings, scheme);
@@ -99,7 +104,7 @@ export function reportOf(
   maxRegistryNames: number,
 ): ScanReport {
   const { fixFirst, canWait } = ranked;
-  const pastCap = new Set(neededNamesOf(ranked, scheme).slice(maxRegistryNames));
+  const pastCap = Object.freeze(neededNamesOf(ranked, scheme).slice(maxRegistryNames));
   return ScanReport.of({
     fixFirst,
     canWait,
