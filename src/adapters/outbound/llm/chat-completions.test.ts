@@ -9,6 +9,7 @@ import { Severity } from "../../../domain/severity.ts";
 import type { SummaryLimits } from "../../../domain/summary.ts";
 import { npmVersionScheme } from "../npm/version-scheme.ts";
 import { ChatCompletionsSummarizer, chatCompletionsConfig } from "./chat-completions.ts";
+import { Releases } from "../../../domain/change.ts";
 
 const BASE_URL = "https://models.example.com/v1";
 const ENDPOINT = `${BASE_URL}/chat/completions`;
@@ -23,7 +24,7 @@ function ejs(summary = "Template injection in ejs"): ScanReport {
     severity: Severity.Critical,
     ranges: [AffectedRange.of({ fixed: v("3.1.10") })],
   });
-  return prioritize([ejsFinding], 10, [], npmVersionScheme, new Map());
+  return prioritize([ejsFinding], 10, [], npmVersionScheme, Releases.none());
 }
 
 const answer = (content: string) => json({ choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] });
@@ -101,7 +102,7 @@ describe("Requirement: A model may reword the plan", () => {
   test("a change is sent with its marker and no package name, and a refresh, which changes no one package, with none", async () => {
     const refreshable = finding({ name: "minimist", version: "1.2.5", severity: Severity.Critical, direct: false, ways: [way("mkdirp@0.5.5 ^0.5.0", "minimist@1.2.5 ^1.2.5")], wanted: ["^1.2.5"], ranges: [AffectedRange.of({ fixed: v("1.2.6") })] });
     const marked = finding({ name: "marked", version: "0.3.5", ranges: [AffectedRange.of({ fixed: v("4.0.10") })] });
-    const plan = facts(await sent(prioritize([refreshable, marked], 10, [], npmVersionScheme, new Map()))).plan;
+    const plan = facts(await sent(prioritize([refreshable, marked], 10, [], npmVersionScheme, Releases.none()))).plan;
     const changes = plan.flatMap((line: { changes?: { change: string; marker?: string }[] }) => line.changes ?? []);
     assert.deepEqual(changes.map(({ change, marker }: { change: string; marker?: string }) => [change, marker]), [["refresh", undefined], ["update", "[1]"]]);
     assert.ok(!JSON.stringify(plan).includes('"marked"') && !JSON.stringify(plan).includes('"minimist"'), "no package name is sent");
@@ -109,13 +110,13 @@ describe("Requirement: A model may reword the plan", () => {
 
   test("a line of counts is sent as it is, and a blocked line sends its changes", async () => {
     const noFix = finding({ name: "nofix", version: "1.0.0", severity: Severity.Critical, ranges: [AffectedRange.of({})] });
-    const plan = facts(await sent(prioritize([noFix], 10, [], npmVersionScheme, new Map()))).plan;
+    const plan = facts(await sent(prioritize([noFix], 10, [], npmVersionScheme, Releases.none()))).plan;
     const blocked = plan.find((line: { kind: string }) => line.kind === "blocked");
     assert.deepEqual(Object.keys(blocked), ["kind", "noFix", "overrides"]);
     assert.equal(blocked.noFix[0].difficulty, "no fix yet");
     assert.deepEqual(blocked.overrides, []);
-    const clean = facts(await sent(prioritize([], 4, [], npmVersionScheme, new Map()))).plan;
-    assert.deepEqual(clean, [{ kind: "clean", packages: 4 }]);
+    const clean = facts(await sent(prioritize([], 4, [], npmVersionScheme, Releases.none()))).plan;
+    assert.equal(JSON.stringify(clean), '[{"kind":"clean","packages":4}]', "the facts keep their order");
   });
 
   test("only the plan's facts are sent", async () => {
