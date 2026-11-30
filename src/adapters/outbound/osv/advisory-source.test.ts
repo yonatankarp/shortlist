@@ -3,11 +3,13 @@ import assert from "node:assert/strict";
 import { dependency, RecordingLogger } from "../../../../test/application-support.ts";
 import { FakeFetch, json, noAnswer, type QueryBatch, type Route } from "../../../../test/http-support.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
+import { DependencyAdvisories } from "../../../domain/advisory-record.ts";
 import { DataSource, FailureKind } from "../../../domain/failure.ts";
 import type { AffectedRange } from "../../../domain/finding.ts";
 import type { Dependency } from "../../../domain/lockfile.ts";
 import { SkippedKind } from "../../../domain/skipped.ts";
 import { Severity } from "../../../domain/severity.ts";
+import { osvAdvisoryIds } from "./advisory-ids.ts";
 import { OsvAdvisorySource } from "./advisory-source.ts";
 
 const BATCH = "https://api.osv.dev/v1/querybatch";
@@ -78,7 +80,7 @@ type Limits = { readonly timeoutMs?: number; readonly detailsAtOnce?: number };
 function osv(routes: Record<string, Route>, limits: Limits = {}): Run {
   const fake = new FakeFetch(routes);
   const logger = new RecordingLogger();
-  return { advisories: new OsvAdvisorySource({ fetch: fake.fetch, logger, ...limits }), fake, logger };
+  return { advisories: new OsvAdvisorySource({ fetch: fake.fetch, logger, ids: osvAdvisoryIds, ...limits }), fake, logger };
 }
 
 function match(run: Run, dependencies: readonly Dependency[]) {
@@ -127,7 +129,7 @@ describe("Requirement: Advisories come from OSV.dev", () => {
   test("a package without advisories gets none, and no details are fetched", async () => {
     const run = osv({ [BATCH]: () => json({ results: [{}] }) });
     const express = dependency("express", "4.21.2");
-    assert.deepEqual(await match(run, [express]), [{ dependency: express, advisories: [], skipped: [] }]);
+    assert.deepEqual(await match(run, [express]), [DependencyAdvisories.of({ dependency: express, advisories: [], skipped: [] })]);
     assert.equal(run.fake.sent.length, 1);
   });
 
