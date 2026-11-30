@@ -26,6 +26,7 @@ import { Severity } from "../domain/severity.ts";
 import { skip, SkippedKind } from "../domain/skipped.ts";
 import { ScanFailure } from "./scan-failure.ts";
 import { ScanNotFound, StartOutcome } from "./scan-service.ts";
+import { Releases } from "../domain/change.ts";
 
 const EXPRESS = RepoRef.of("expressjs", "express");
 const KOA = RepoRef.of("koajs", "koa");
@@ -118,11 +119,13 @@ const BSON = dependency("bson", "1.0.9", {
 });
 const BSON_ADVISORY = AdvisoryMatch.of({ ...advisory("GHSA-bson"), severity: Severity.Critical, ranges: [AffectedRange.of({ fixed: v("1.1.4") })] });
 const release = (version: string, dependencies: Record<string, string> = {}) => ({ version: v(version), dependencies });
-const MONGODB_RELEASES = new Map([
-  ["mongodb", [release("3.1.1", { "mongodb-core": "3.1.0" }), release("3.1.13", { "mongodb-core": "3.1.11" })]],
-  ["mongodb-core", [release("3.1.0", { bson: "~1.0.4" }), release("3.1.11", { bson: "^1.1.0" })]],
-  ["bson", [release("1.0.9"), release("1.1.4")]],
-]);
+const MONGODB_RELEASES = Releases.of(
+  new Map([
+    ["mongodb", [release("3.1.1", { "mongodb-core": "3.1.0" }), release("3.1.13", { "mongodb-core": "3.1.11" })]],
+    ["mongodb-core", [release("3.1.0", { bson: "~1.0.4" }), release("3.1.11", { bson: "^1.1.0" })]],
+    ["bson", [release("1.0.9"), release("1.1.4")]],
+  ]),
+);
 
 describe("Requirement: Fix first actions become changes", () => {
   test("the registry is asked for the names on the ways a refresh does not fix, and the report holds the changes", async () => {
@@ -153,6 +156,8 @@ describe("Requirement: Registry lookups are bounded", () => {
     const scan = await completed(service, service.start(EXPRESS).scan.id.value);
     assert.deepEqual(registry.asked, [["app", "urgent", "parent-0"]]);
     assert.equal(scan.report.canWaitChanges.length, 3);
+    assert.equal(scan.report.changesPastCap, 2, "wait-1 and wait-2; the names app and parent-0 were asked for");
+    assert.equal(scan.report.maxRegistryNames, 3);
   });
 });
 

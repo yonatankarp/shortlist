@@ -14,7 +14,7 @@ import { ScanRunner } from "../src/application/scan-runner.ts";
 import { ScanService } from "../src/application/scan-service.ts";
 import { DependencyAdvisories } from "../src/domain/advisory-record.ts";
 import type { AdvisoryMatch, Hop } from "../src/domain/finding.ts";
-import type { Releases } from "../src/domain/change.ts";
+import { Releases } from "../src/domain/change.ts";
 import { KnownExploited } from "../src/domain/known-exploited.ts";
 import { Dependency, LockfileContents } from "../src/domain/lockfile.ts";
 import { MAX_REGISTRY_NAMES } from "../src/domain/prioritize.ts";
@@ -85,7 +85,7 @@ export class FakeRegistry implements PackageRegistry {
   readonly asked: (readonly string[])[] = [];
   readonly #answer: Answer<Releases>;
 
-  constructor(given: Answer<Releases> = new Map()) {
+  constructor(given: Answer<Releases> = Releases.none()) {
     this.#answer = given;
   }
 

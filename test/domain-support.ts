@@ -2,7 +2,7 @@
 // code: it imports the npm adapter.
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import { AffectedRange, Finding, type Hop } from "../src/domain/finding.ts";
-import type { DependencyRanges, Change, Release, Releases } from "../src/domain/change.ts";
+import { type DependencyRanges, type Change, type Release, Releases } from "../src/domain/change.ts";
 import { Dependency } from "../src/domain/lockfile.ts";
 import { distinctAdvisoriesOf, RemediationAction } from "../src/domain/remediation-action.ts";
 import type { ScanReport } from "../src/domain/scan-report.ts";
@@ -30,7 +30,7 @@ const releasesOf = (published: Published): Release[] =>
 
 // The releases a registry listing holds.
 export const registry = (listing: RegistryListing): Releases =>
-  new Map(Object.entries(listing).map(([name, published]) => [name, releasesOf(published)]));
+  Releases.of(new Map(Object.entries(listing).map(([name, published]) => [name, releasesOf(published)])));
 
 // "name@version range" for each hop, from the direct dependency to the package.
 export const way = (...hops: string[]): Hop[] =>
