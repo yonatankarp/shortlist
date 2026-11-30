@@ -90,6 +90,7 @@ export class OsvAdvisorySource implements AdvisorySource {
     this.#ids = ids;
     this.#request = Object.freeze({ source: DataSource.AdvisoryDatabase, timeoutMs });
     this.#detailsAtOnce = detailsAtOnce;
+    Object.freeze(this);
   }
 
   async match(dependencies: readonly Dependency[]): Promise<readonly DependencyAdvisories[]> {
