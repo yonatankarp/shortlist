@@ -28,4 +28,9 @@ export class RepoRef {
     }
     return new RepoRef(owner, name);
   }
+
+  // GitHub ignores case in owner and repository names. Both are ASCII here, so lower case compares them exactly.
+  equals(other: RepoRef): boolean {
+    return this.owner.toLowerCase() === other.owner.toLowerCase() && this.name.toLowerCase() === other.name.toLowerCase();
+  }
 }
