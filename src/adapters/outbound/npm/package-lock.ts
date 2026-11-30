@@ -1,8 +1,8 @@
 import type { Logger } from "../../../application/ports.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
 import { LockfileVersionFailure } from "../../../domain/failure.ts";
-import { type Dependency, type Hop, packageKey } from "../../../domain/finding.ts";
-import { InstalledVersion, Listing, LockfileContents, shortestWay, type Way } from "../../../domain/lockfile.ts";
+import { type Hop, packageKey } from "../../../domain/finding.ts";
+import { type Dependency, InstalledVersion, Listing, LockfileContents, shortestWay, type Way } from "../../../domain/lockfile.ts";
 import { type Skipped, skip, SkippedKind } from "../../../domain/skipped.ts";
 import { compareText, type SemverVersion } from "../../../domain/version-scheme.ts";
 import { isRecord, parseJson } from "../json.ts";

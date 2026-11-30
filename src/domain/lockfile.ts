@@ -1,4 +1,4 @@
-import { type Dependency, type Hop, packageKey } from "./finding.ts";
+import { type Hop, packageKey } from "./finding.ts";
 import type { Skipped } from "./skipped.ts";
 import { compareText, type SemverVersion } from "./version-scheme.ts";
 
@@ -67,6 +67,44 @@ export class Listing {
   }
 }
 
+type DependencyOf = Pick<Dependency, "name" | "version" | "direct" | "dev" | "ways" | "wanted">;
+
+// One installed package version, merged over every lockfile listing of it. `dev` is true only for development-only
+// packages. `ways` holds one way per direct dependency that reaches it, the shortest from it, empty when direct;
+// `wanted` every range declared on an edge into any of its lockfile keys. Its Path and other ways follow from its ways.
+// Dependency.of freezes it and copies of its lists, down to each way.
+export class Dependency {
+  readonly name: string;
+  readonly version: SemverVersion;
+  readonly direct: boolean;
+  readonly dev: boolean;
+  readonly ways: readonly Way[];
+  readonly wanted: readonly string[];
+
+  private constructor({ name, version, direct, dev, ways, wanted }: DependencyOf) {
+    this.name = name;
+    this.version = version;
+    this.direct = direct;
+    this.dev = dev;
+    this.ways = Object.freeze(ways.map((way) => Object.freeze([...way])));
+    this.wanted = Object.freeze([...wanted]);
+  }
+
+  static of(dependency: DependencyOf): Dependency {
+    return Object.freeze(new Dependency(dependency));
+  }
+
+  // The names on its shortest way in, from the direct dependency to it; empty when direct.
+  get path(): readonly string[] {
+    return Object.freeze(shortestWay(this.ways)?.map((hop) => hop.name) ?? []);
+  }
+
+  // The other direct dependencies it also comes in through.
+  get otherWays(): number {
+    return Math.max(0, this.ways.length - 1);
+  }
+}
+
 type InstalledVersionOf = Pick<InstalledVersion, "name" | "version" | "listings" | "ways">;
 
 // One installed name and version as a lockfile format reads it: each listing of it, and its shortest way in from each
@@ -106,10 +144,8 @@ export class InstalledVersion {
     return this.direct ? Object.freeze([]) : this.ways;
   }
 
-  // Its Path is its shortest way in, and the others count as other ways.
   get dependency(): Dependency {
     const { name, version, direct, dev, waysIn, wanted } = this;
-    const path = Object.freeze(shortestWay(waysIn)?.map((hop) => hop.name) ?? []);
-    return Object.freeze({ name, version, direct, dev, path, otherWays: Math.max(0, waysIn.length - 1), ways: waysIn, wanted });
+    return Dependency.of({ name, version, direct, dev, ways: waysIn, wanted });
   }
 }

@@ -17,8 +17,6 @@ export type RemediationAction = {
   // Not empty marks the action "no fix yet": some advisory has no fix the target reaches. An action with a
   // target still counts as having a fix.
   readonly unfixed: readonly Advisory[];
-  readonly path: readonly string[]; // empty when direct
-  readonly otherWays: number;
   readonly ways: readonly (readonly Hop[])[]; // as its Dependency has them
   readonly wanted: readonly string[];
 };

@@ -1,5 +1,6 @@
-import { type Dependency, type Finding, packageKey } from "./finding.ts";
+import { type Finding, packageKey } from "./finding.ts";
 import { planChanges, registryNames, type Releases, Urgency } from "./change.ts";
+import type { Dependency } from "./lockfile.ts";
 import { type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
 import { ScanReport } from "./scan-report.ts";
 import { mostSevere, severityRank } from "./severity.ts";
@@ -33,8 +34,6 @@ function toAction({ dependency, findings }: Group, scheme: VersionScheme): Remed
     malicious: findings.some((finding) => finding.advisory.malicious),
     advisoriesResolved: resolved,
     unfixed,
-    path: dependency.path,
-    otherWays: dependency.otherWays,
     ways: dependency.ways,
     wanted: dependency.wanted,
   };

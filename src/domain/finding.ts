@@ -1,3 +1,4 @@
+import type { Dependency } from "./lockfile.ts";
 import type { Severity } from "./severity.ts";
 import type { SemverVersion, VersionScheme } from "./version-scheme.ts";
 
@@ -13,22 +14,6 @@ export type Hop = {
   readonly name: string;
   readonly version: SemverVersion | undefined;
   readonly range: string | undefined;
-};
-
-// One installed package version, merged over every lockfile listing of it. `dev` is true only for
-// development-only packages. `path` is the shortest chain of names from a direct dependency to it, empty
-// when it is direct; `otherWays` counts the other direct dependencies it also comes in through. `ways` holds one
-// way per direct dependency that reaches it, the shortest from it, empty when direct; `wanted` every range declared
-// on an edge into any of its lockfile keys.
-export type Dependency = {
-  readonly name: string;
-  readonly version: SemverVersion;
-  readonly direct: boolean;
-  readonly dev: boolean;
-  readonly path: readonly string[];
-  readonly otherWays: number;
-  readonly ways: readonly (readonly Hop[])[];
-  readonly wanted: readonly string[];
 };
 
 export type Advisory = {
@@ -79,8 +64,8 @@ const affects = (ranges: readonly AffectedRange[], version: SemverVersion, schem
   ranges.some((range) => range.contains(version, scheme));
 
 // An Advisory that affects a Dependency, with the advisory's affected ranges for that package. One of
-// them always contains the installed version. It keeps copies of what it is given, so a caller cannot
-// change it afterwards.
+// them always contains the installed version. It keeps copies of the advisory and ranges it is given, so a caller
+// cannot change it afterwards; the Dependency is frozen already.
 export class Finding {
   readonly dependency: Dependency;
   readonly advisory: Advisory;
@@ -104,12 +89,7 @@ export class Finding {
       );
     }
     return new Finding(
-      {
-        ...dependency,
-        path: [...dependency.path],
-        ways: dependency.ways.map((way) => [...way]),
-        wanted: [...dependency.wanted],
-      },
+      dependency,
       { ...advisory, cveAliases: [...advisory.cveAliases], cweIds: [...advisory.cweIds] },
       [...ranges],
     );
