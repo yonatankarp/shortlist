@@ -13,6 +13,9 @@ export abstract class Version<K extends VersionKind = VersionKind> {
     this.value = value;
     Object.freeze(this);
   }
+
+  // This version when the scheme reads it, so a caller needs no check of its kind; none for other text.
+  abstract get semver(): SemverVersion | undefined;
 }
 
 // A version the scheme reads, so it can be ordered and checked against ranges.
@@ -26,6 +29,10 @@ export class SemverVersion extends Version<typeof VersionKind.Semver> {
   static fromValidated(value: string): SemverVersion {
     return new SemverVersion(value);
   }
+
+  get semver(): SemverVersion {
+    return this;
+  }
 }
 
 // Text that is not a version, like a git or file link, kept as it was written.
@@ -36,6 +43,10 @@ export class OtherVersion extends Version<typeof VersionKind.Other> {
 
   static of(value: string): OtherVersion {
     return new OtherVersion(value);
+  }
+
+  get semver(): undefined {
+    return undefined;
   }
 }
 
@@ -60,7 +71,7 @@ export interface VersionScheme {
   parse(raw: string): AnyVersion;
   // Negative when a is the lower version, positive when it is the higher one, 0 when they rank the same.
   compare(a: SemverVersion, b: SemverVersion): number;
-  // Whether moving from one version to the other may need code changes, as the ecosystem's rules expect.
+  // Whether going from one version to the other may need code changes, as the ecosystem's rules expect.
   isBreaking(from: SemverVersion, to: SemverVersion): boolean;
   // Whether the version is in a range as the ecosystem writes ranges; unread for an OtherVersion.
   satisfies(version: AnyVersion, range: string): InRange;
