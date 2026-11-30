@@ -24,9 +24,10 @@ import { Verdict } from "../domain/scan-report.ts";
 import { Severity } from "../domain/severity.ts";
 import { skip, SkippedKind } from "../domain/skipped.ts";
 import { ScanFailure } from "./scan-failure.ts";
-import { ScanNotFound } from "./scan-service.ts";
+import { ScanNotFound, StartOutcome } from "./scan-service.ts";
 
 const EXPRESS = RepoRef.of("expressjs", "express");
+const KOA = RepoRef.of("koajs", "koa");
 
 const LODASH = dependency("lodash", "4.17.15");
 const LODASH_ADVISORY: AdvisoryMatch = {
@@ -58,6 +59,18 @@ function stepsOf(saved: readonly AnyScan[]): ScanStep[] {
   }
   return steps;
 }
+
+describe("Requirement: A repository's unfinished scan is reused", () => {
+  test("Scenario: Started again while unfinished", () => {
+    const { service } = setup({ lockfiles: new FakeLockfileSource(() => Promise.withResolvers<never>().promise) });
+    const first = service.start(EXPRESS);
+    const other = service.start(KOA);
+    const again = service.start(EXPRESS);
+    assert.equal(again.scan, service.get(first.scan.id.value), "the second start returns the first scan as it stands");
+    assert.notEqual(other.scan.id.value, first.scan.id.value, "another repository gets its own scan");
+    assert.deepEqual([first, other, again].map(({ outcome }) => outcome), [StartOutcome.Created, StartOutcome.Created, StartOutcome.Reused]);
+  });
+});
 
 describe("Requirement: A scan's progress is shown in named steps", () => {
   test("watch gets every saved state, from queued to completed", async () => {
