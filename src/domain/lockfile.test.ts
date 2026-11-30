@@ -1,11 +1,10 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { v } from "../../test/domain-support.ts";
-import type { Dependency } from "./finding.ts";
-import { InstalledVersion, Listing, LockfileContents, type Way } from "./lockfile.ts";
+import { Dependency, InstalledVersion, Listing, LockfileContents, type Way } from "./lockfile.ts";
 
 const dependency = (name: string, version: string, dev = false): Dependency =>
-  ({ name, version: v(version), direct: true, dev, path: [], otherWays: 0, ways: [], wanted: [] });
+  Dependency.of({ name, version: v(version), direct: true, dev, ways: [], wanted: [] });
 
 const wayThrough = (...names: string[]): Way => names.map((name) => ({ name, version: v("1.0.0"), range: undefined }));
 
@@ -24,6 +23,19 @@ describe("InstalledVersion", () => {
   test("cannot be changed, nor its listings", () => {
     const installed = InstalledVersion.of({ name: "qs", version: v("6.5.2"), listings: [listing(false, false, ["^6.0.0"])], ways: [] });
     assert.ok([installed, installed.listings, installed.listings[0], installed.listings[0]?.wanted, installed.dependency].every(Object.isFrozen));
+  });
+});
+
+describe("Dependency", () => {
+  test("cannot be changed, nor its ways and ranges, nor through the lists it was given", () => {
+    const ways = [[...wayThrough("express", "qs")]];
+    const wanted = ["^6.0.0"];
+    const qs = Dependency.of({ name: "qs", version: v("6.5.2"), direct: false, dev: false, ways, wanted });
+    ways[0]?.push({ name: "changed", version: v("1.0.0"), range: undefined });
+    ways.push([...wayThrough("changed")]);
+    wanted.push("changed");
+    assert.deepEqual({ path: qs.path, otherWays: qs.otherWays, wanted: qs.wanted }, { path: ["express", "qs"], otherWays: 0, wanted: ["^6.0.0"] });
+    assert.ok([qs, qs.ways, qs.ways[0], qs.wanted, qs.path].every(Object.isFrozen));
   });
 });
 

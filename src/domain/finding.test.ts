@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { finding, v } from "../../test/domain-support.ts";
 import { AffectedRange, Finding, InvalidFinding } from "./finding.ts";
+import { Dependency } from "./lockfile.ts";
 import { Severity } from "./severity.ts";
 
 function affects(range: AffectedRange, version: string): boolean {
@@ -44,27 +45,23 @@ describe("AffectedRange", () => {
 });
 
 describe("Finding", () => {
-  test("cannot be changed through the dependency, advisory or arrays it was given", () => {
-    const dependency = { name: "lodash", version: v("4.17.15"), direct: false, dev: false, path: ["express", "lodash"], otherWays: 1, ways: [], wanted: [] };
+  test("cannot be changed through the advisory or arrays it was given", () => {
+    const dependency = Dependency.of({ name: "lodash", version: v("4.17.15"), direct: true, dev: false, ways: [], wanted: [] });
     const advisory = { id: "GHSA-1", cveAliases: ["CVE-2020-8203"], cweIds: [], summary: "Prototype pollution", severity: Severity.High, exploited: false, malicious: false };
     const ranges = [AffectedRange.of({ fixed: v("4.17.19") })];
     const finding = Finding.of({ dependency, advisory, ranges }, npmVersionScheme);
 
-    dependency.name = "changed";
-    dependency.path.push("changed");
     advisory.cveAliases.push("CVE-0000-0000");
     advisory.exploited = true;
     ranges.pop();
 
-    assert.equal(finding.dependency.name, "lodash");
-    assert.deepEqual(finding.dependency.path, ["express", "lodash"]);
     assert.deepEqual(finding.advisory.cveAliases, ["CVE-2020-8203"]);
     assert.equal(finding.advisory.exploited, false);
     assert.equal(finding.ranges.length, 1);
   });
 });
 
-const JQUERY = { name: "jquery", version: v("3.4.1"), direct: true, dev: false, path: [], otherWays: 0, ways: [], wanted: [] };
+const JQUERY = Dependency.of({ name: "jquery", version: v("3.4.1"), direct: true, dev: false, ways: [], wanted: [] });
 const matchOf = (cveAliases: string[], ranges = [AffectedRange.of({})]) =>
   ({ id: "GHSA-1", cveAliases, cweIds: [], summary: "XSS", severity: Severity.Moderate, malicious: false, ranges });
 

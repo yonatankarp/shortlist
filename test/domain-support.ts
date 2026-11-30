@@ -3,6 +3,7 @@
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import { AffectedRange, Finding, type Hop } from "../src/domain/finding.ts";
 import type { DependencyRanges, Change, Release, Releases } from "../src/domain/change.ts";
+import { Dependency } from "../src/domain/lockfile.ts";
 import { distinctAdvisoriesOf, type RemediationAction } from "../src/domain/remediation-action.ts";
 import type { ScanReport } from "../src/domain/scan-report.ts";
 import { Severity } from "../src/domain/severity.ts";
@@ -54,8 +55,6 @@ export type FindingSpec = {
   malicious?: boolean;
   direct?: boolean;
   dev?: boolean;
-  path?: string[];
-  otherWays?: number;
   ways?: Hop[][];
   wanted?: string[];
   ranges?: AffectedRange[];
@@ -74,15 +73,13 @@ export function finding({
   malicious = false,
   direct = true,
   dev = false,
-  path = [],
-  otherWays = 0,
   ways = [],
   wanted = [],
   ranges = fixedIn("99.0.0"),
 }: FindingSpec = {}): Finding {
   return Finding.of(
     {
-      dependency: { name, version: v(version), direct, dev, path, otherWays, ways, wanted },
+      dependency: Dependency.of({ name, version: v(version), direct, dev, ways, wanted }),
       advisory: { id, cveAliases, cweIds, summary, severity, exploited, malicious },
       ranges,
     },
@@ -109,8 +106,6 @@ export function actionFor(found: Finding): RemediationAction {
     malicious: advisory.malicious,
     advisoriesResolved: resolved,
     unfixed,
-    path: dependency.path,
-    otherWays: dependency.otherWays,
     ways: dependency.ways,
     wanted: dependency.wanted,
   };

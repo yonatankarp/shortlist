@@ -71,11 +71,6 @@ describe("Requirement: Findings become actions", () => {
     assert.equal(action.advisoriesResolved.length, 1);
   });
 
-  test("the path and other ways of the package are carried onto its action", () => {
-    const action = onlyAction([finding({ name: "qs", direct: false, path: ["express", "body-parser", "qs"], otherWays: 2 })]);
-    assert.deepEqual({ path: action.path, otherWays: action.otherWays }, { path: ["express", "body-parser", "qs"], otherWays: 2 });
-  });
-
   test("the report keeps the packages checked, the distinct advisories and what was skipped", () => {
     const skipped = [skip(SkippedKind.Git, "left-pad")];
     const report = prioritize([finding({ name: "a", id: "A" }), finding({ name: "b", id: "A" })], 120, skipped, npmVersionScheme, new Map());

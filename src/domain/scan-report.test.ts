@@ -22,8 +22,6 @@ function action(name: string): RemediationAction {
     malicious: false,
     advisoriesResolved: [],
     unfixed: [],
-    path: [],
-    otherWays: 0,
     ways: [],
     wanted: [],
   };
