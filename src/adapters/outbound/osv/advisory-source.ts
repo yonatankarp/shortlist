@@ -1,9 +1,16 @@
-import type { AdvisorySource, DependencyAdvisories, Logger } from "../../../application/ports.ts";
+import type { AdvisorySource, Logger } from "../../../application/ports.ts";
+import {
+  type AdvisoryIdScheme,
+  type AnyAdvisoryRecord,
+  DependencyAdvisories,
+  FoundAdvisoryRecord,
+  NotFoundAdvisoryRecord,
+} from "../../../domain/advisory-record.ts";
 import { DataSource } from "../../../domain/failure.ts";
-import { AffectedRange, type AdvisoryMatch, packageKey } from "../../../domain/finding.ts";
+import { AffectedRange, packageKey, type RangeEnd, type RangeStart } from "../../../domain/finding.ts";
 import type { Dependency } from "../../../domain/lockfile.ts";
 import { Severity } from "../../../domain/severity.ts";
-import { type AdvisoryCause, skip, type SkippedAdvisory, SkippedKind } from "../../../domain/skipped.ts";
+import { skip } from "../../../domain/skipped.ts";
 import type { SemverVersion } from "../../../domain/version-scheme.ts";
 import { eachAtMost } from "../at-once.ts";
 import { discard, type Fetch, getJson, readJson, send, type SendOptions, unavailable } from "../http.ts";
@@ -18,10 +25,8 @@ export const DETAILS_AT_ONCE = 16;
 const API = "https://api.osv.dev/v1";
 const ECOSYSTEM = "npm";
 const RANGE_TYPE = "SEMVER";
-const QUERIES_PER_BATCH = 1000; // the API's limit
+const QUERIES_PER_BATCH = 1000; // OSV.dev's own limit on the queries in one querybatch request
 const FROM_FIRST_VERSION = "0"; // an introduced event of "0" means affected from the first version
-const CVE_PREFIX = "CVE-";
-const MALICIOUS_PREFIX = "MAL-"; // OSV.dev's malicious-package records
 const NOT_FOUND = 404;
 const NO_IDS: ReadonlySet<string> = new Set();
 
@@ -38,6 +43,7 @@ const strings = (value: unknown): readonly string[] =>
 type OsvAdvisorySourceOptions = {
   readonly fetch: Fetch;
   readonly logger: Logger;
+  readonly ids: AdvisoryIdScheme;
   readonly timeoutMs?: number | undefined;
   readonly detailsAtOnce?: number | undefined;
 };
@@ -54,6 +60,13 @@ type Listed = { readonly key: string; readonly id: string };
 // A query waiting for its first page of ids, or for the page its token names.
 type Pending = { readonly query: Dependency; readonly pageToken?: string };
 
+// One query of a querybatch request, as OSV.dev reads it.
+type BatchQuery = {
+  readonly package: { readonly name: string; readonly ecosystem: string };
+  readonly version: string;
+  readonly page_token?: string;
+};
+
 // Matches dependencies against OSV.dev: querybatch for the ids per package, then each distinct advisory's
 // details once per scan. The lockfile adapter already merged each name and version, so each is queried once.
 // shortcut: details are fetched again by every scan; add a process-wide cache keyed by id and modified when
@@ -61,37 +74,43 @@ type Pending = { readonly query: Dependency; readonly pageToken?: string };
 export class OsvAdvisorySource implements AdvisorySource {
   readonly #fetch: Fetch;
   readonly #logger: Logger;
+  readonly #ids: AdvisoryIdScheme;
   readonly #request: SendOptions;
   readonly #detailsAtOnce: number;
 
-  constructor({ fetch, logger, timeoutMs = OSV_TIMEOUT_MS, detailsAtOnce = DETAILS_AT_ONCE }: OsvAdvisorySourceOptions) {
+  constructor({ fetch, logger, ids, timeoutMs = OSV_TIMEOUT_MS, detailsAtOnce = DETAILS_AT_ONCE }: OsvAdvisorySourceOptions) {
     this.#fetch = fetch;
     this.#logger = logger;
+    this.#ids = ids;
     this.#request = Object.freeze({ source: DataSource.AdvisoryDatabase, timeoutMs });
     this.#detailsAtOnce = detailsAtOnce;
   }
 
   async match(dependencies: readonly Dependency[]): Promise<readonly DependencyAdvisories[]> {
-    const idsByKey = await this.#ids(dependencies);
+    const idsByKey = await this.#listedIds(dependencies);
     const records = await this.#details([...new Set([...idsByKey.values()].flatMap((ids) => [...ids]))]);
     return Object.freeze(
       dependencies.map((dependency) => this.#matchOne(dependency, idsByKey.get(packageKey(dependency)) ?? NO_IDS, records)),
     );
   }
 
-  // One dependency's advisories from the records of its ids, and the ids skipped, each logged with its cause.
+  // One dependency's advisories, by the domain's skip rules, with each skipped advisory logged with its cause.
   #matchOne(dependency: Dependency, ids: ReadonlySet<string>, records: Records): DependencyAdvisories {
-    const read = [...ids].map((id) => readOne(id, records.get(id), dependency.name));
-    const skipped = read.flatMap((each) => each.skipped);
-    for (const { id, kind } of skipped) {
+    const read = [...ids].map((id) => this.#recordFor(id, records.get(id), dependency.name));
+    const matched = DependencyAdvisories.read(dependency, read);
+    for (const { id, kind } of matched.skipped) {
       this.#logger.warn(`Skipped ${printable(id)} for ${printable(dependency.name)}: ${skip(kind, id).reason}.`);
     }
-    const advisories = read.flatMap((each) => each.advisory ?? []);
-    return Object.freeze({ dependency, advisories: Object.freeze(advisories), skipped: Object.freeze(skipped) });
+    return matched;
+  }
+
+  // The domain's record of one advisory for one package: not found when its details answered 404.
+  #recordFor(id: string, record: OsvRecord | undefined, name: string): AnyAdvisoryRecord {
+    return record ? foundRecordOf(record, name, this.#ids) : NotFoundAdvisoryRecord.of(id);
   }
 
   // The advisory ids per name@version, QUERIES_PER_BATCH queries at a time.
-  async #ids(dependencies: readonly Dependency[]): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
+  async #listedIds(dependencies: readonly Dependency[]): Promise<ReadonlyMap<string, ReadonlySet<string>>> {
     const listed: Listed[] = [];
     for (let start = 0; start < dependencies.length; start += QUERIES_PER_BATCH) {
       listed.push(...(await this.#listed(dependencies.slice(start, start + QUERIES_PER_BATCH))));
@@ -146,7 +165,7 @@ function recordOf(value: unknown): OsvRecord {
   return { ...value, id: value.id };
 }
 
-const queryOf = ({ query, pageToken }: Pending) => ({
+const queryOf = ({ query, pageToken }: Pending): BatchQuery => ({
   package: { name: query.name, ecosystem: ECOSYSTEM },
   version: query.version.value,
   ...(pageToken === undefined ? {} : { page_token: pageToken }),
@@ -166,39 +185,24 @@ function nextPageOf(query: Dependency, result: unknown): readonly Pending[] {
   return typeof token === "string" ? [{ query, pageToken: token }] : [];
 }
 
-// What one advisory gives one package: its record, when its details were found, and the ranges npm's scheme read.
-type Reading = {
-  readonly record: OsvRecord | undefined;
-  readonly ranges: readonly AffectedRange[];
-  readonly unread: number; // ranges with a bound npm's scheme does not accept
-};
-
-type SkipRule = { readonly kind: AdvisoryCause; readonly drops: boolean; readonly applies: (reading: Reading) => boolean };
-
-// An advisory is skipped under the first of these that applies to it. One that drops it leaves it unused; a range not
-// read keeps it, with the ranges that were read.
-const SKIP_RULES: readonly SkipRule[] = [
-  { kind: SkippedKind.NotFound, drops: true, applies: ({ record }) => record === undefined },
-  { kind: SkippedKind.Withdrawn, drops: true, applies: ({ record }) => record?.withdrawn !== undefined },
-  { kind: SkippedKind.NoReadableRange, drops: true, applies: ({ ranges }) => ranges.length === 0 },
-  { kind: SkippedKind.RangeNotRead, drops: false, applies: ({ unread }) => unread > 0 },
-];
-
-// One advisory for one package: in the domain's terms unless a rule drops it, and skipped under the rule that applies.
-type ReadAdvisory = { readonly advisory: AdvisoryMatch | undefined; readonly skipped: readonly SkippedAdvisory[] };
-
-function readOne(id: string, record: OsvRecord | undefined, name: string): ReadAdvisory {
-  const reading = readingOf(record, name);
-  const rule = SKIP_RULES.find(({ applies }) => applies(reading));
-  const skipped = rule ? [Object.freeze({ id: record?.id ?? id, kind: rule.kind })] : [];
-  const used = record !== undefined && !rule?.drops;
-  return { advisory: used ? advisoryMatchOf(record, reading.ranges) : undefined, skipped };
-}
-
-function readingOf(record: OsvRecord | undefined, name: string): Reading {
-  const bounds = record ? entriesOf(record, name).flatMap(boundsOfEntry) : [];
-  const ranges = bounds.flatMap((each) => toRange(each) ?? []);
-  return { record, ranges, unread: bounds.length - ranges.length };
+// The record in the domain's terms, for one package: what it says, and its npm ranges for that package, read or not.
+function foundRecordOf(record: OsvRecord, name: string, ids: AdvisoryIdScheme): FoundAdvisoryRecord {
+  const { severity, cwe_ids: cweIds } = isRecord(record.database_specific) ? record.database_specific : {};
+  const read = entriesOf(record, name).flatMap(readRangesOf);
+  const ranges = read.flatMap(toRange);
+  return FoundAdvisoryRecord.of(
+    {
+      id: record.id,
+      aliases: strings(record.aliases),
+      cweIds: strings(cweIds),
+      summary: typeof record.summary === "string" ? record.summary : "",
+      severity: (typeof severity === "string" && SEVERITY[severity.toUpperCase()]) || Severity.Unrated,
+      withdrawn: record.withdrawn !== undefined,
+      ranges,
+      unread: read.length - ranges.length,
+    },
+    ids,
+  );
 }
 
 // The record's affected entries for this npm package.
@@ -207,59 +211,83 @@ function entriesOf(record: OsvRecord, name: string): readonly Record<string, unk
   return affected.filter(({ package: pkg }) => isRecord(pkg) && pkg.ecosystem === ECOSYSTEM && pkg.name === name);
 }
 
-type RawBounds = { readonly introduced: string; readonly fixed?: string; readonly lastAffected?: string };
+// One range as read: each side in the domain's terms, or none when its version is not one npm's scheme accepts.
+type ReadRange = { readonly start: RangeStart | undefined; readonly end: RangeEnd | undefined };
 
-// One affected entry's bounds: its SEMVER ranges' events, or, without one, each version it lists exactly, as a
-// malicious-package record of one release does.
-function boundsOfEntry(entry: Record<string, unknown>): readonly RawBounds[] {
-  const listed = Array.isArray(entry.ranges) ? entry.ranges.filter(isRecord) : [];
-  const semver = listed.filter((range) => range.type === RANGE_TYPE);
-  if (semver.length === 0) {
-    return strings(entry.versions).map((version) => ({ introduced: version, lastAffected: version }));
-  }
-  return semver.flatMap((range) => (Array.isArray(range.events) ? pairsOf(range.events.filter(isRecord)) : []));
+const versionOf = (raw: string): SemverVersion | undefined => npmVersionScheme.parse(raw).semver;
+
+type StartRule = { readonly applies: (raw: string) => boolean; readonly startOf: (raw: string) => RangeStart | undefined };
+
+const FROM_FIRST: RangeStart = Object.freeze({});
+
+// How an introduced event reads: the first of these that applies.
+const START_RULES: readonly StartRule[] = [
+  { applies: (raw) => raw === FROM_FIRST_VERSION, startOf: () => FROM_FIRST },
+  { applies: () => true, startOf: (raw) => sideOf(raw, (introduced) => ({ introduced })) },
+];
+
+type EndRule = { readonly event: string; readonly endOf: (version: SemverVersion) => RangeEnd };
+
+const FIXED: EndRule = { event: "fixed", endOf: (fixed) => ({ fixed }) };
+const LAST_AFFECTED: EndRule = { event: "last_affected", endOf: (lastAffected) => ({ lastAffected }) };
+const OPEN: RangeEnd = Object.freeze({});
+
+// The events that close a range, checked in this order on each event after the one that opens it.
+const END_RULES: readonly EndRule[] = [FIXED, LAST_AFFECTED];
+
+type EntryRule = {
+  readonly applies: (entry: Record<string, unknown>) => boolean;
+  readonly rangesOf: (entry: Record<string, unknown>) => readonly ReadRange[];
+};
+
+const semverRangesOf = (entry: Record<string, unknown>): readonly Record<string, unknown>[] =>
+  (Array.isArray(entry.ranges) ? entry.ranges.filter(isRecord) : []).filter((range) => range.type === RANGE_TYPE);
+
+// How an affected entry lists what it affects: the first of these that applies. An entry with no SEMVER range lists
+// the exact versions it affects, as a malicious-package record of one release does: one range each.
+const ENTRY_RULES: readonly EntryRule[] = [
+  {
+    applies: (entry) => semverRangesOf(entry).length > 0,
+    rangesOf: (entry) =>
+      semverRangesOf(entry).flatMap((range) => (Array.isArray(range.events) ? pairsOf(range.events.filter(isRecord)) : [])),
+  },
+  { applies: () => true, rangesOf: (entry) => strings(entry.versions).map(exactly) },
+];
+
+const readRangesOf = (entry: Record<string, unknown>): readonly ReadRange[] =>
+  ENTRY_RULES.find(({ applies }) => applies(entry))?.rangesOf(entry) ?? [];
+
+// One side of a range from a version; none when it is not one npm's scheme accepts.
+function sideOf<S>(raw: string, side: (version: SemverVersion) => S): S | undefined {
+  const version = versionOf(raw);
+  return version && Object.freeze(side(version));
 }
 
-// The advisory in the domain's terms, from a record no rule drops.
-function advisoryMatchOf(record: OsvRecord, ranges: readonly AffectedRange[]): AdvisoryMatch {
-  const { severity, cwe_ids: cweIds } = isRecord(record.database_specific) ? record.database_specific : {};
-  return Object.freeze({
-    id: record.id,
-    cveAliases: Object.freeze(strings(record.aliases).filter((alias) => alias.startsWith(CVE_PREFIX))),
-    cweIds: Object.freeze(strings(cweIds)),
-    summary: typeof record.summary === "string" ? record.summary : "",
-    severity: (typeof severity === "string" && SEVERITY[severity.toUpperCase()]) || Severity.Unrated,
-    malicious: record.id.startsWith(MALICIOUS_PREFIX),
-    ranges: Object.freeze(ranges),
-  });
-}
+const startOf = (raw: string): RangeStart | undefined => START_RULES.find(({ applies }) => applies(raw))?.startOf(raw);
+
+// The range of one exact version: from it, to it as the last affected.
+const exactly = (version: string): ReadRange => ({ start: startOf(version), end: sideOf(version, LAST_AFFECTED.endOf) });
 
 // Each introduced event opens a range, closed by the first fixed or last_affected event after it and before the next
 // introduced one; a range with neither stays open. Events before the first introduced one, and limit events, are
 // ignored.
-function pairsOf(events: readonly Record<string, unknown>[]): readonly RawBounds[] {
+function pairsOf(events: readonly Record<string, unknown>[]): readonly ReadRange[] {
   const opens = events.flatMap(({ introduced }, at) => (typeof introduced === "string" ? [{ introduced, at }] : []));
-  return opens.map(({ introduced, at }, index) => closed(introduced, events.slice(at + 1, opens[index + 1]?.at)));
+  return opens.map(({ introduced, at }, index) => ({
+    start: startOf(introduced),
+    end: endOf(events.slice(at + 1, opens[index + 1]?.at)),
+  }));
 }
 
-// The range from `introduced`, closed by the first event after it that closes one.
-function closed(introduced: string, after: readonly Record<string, unknown>[]): RawBounds {
-  const end = after.find((event) => typeof event.fixed === "string" || typeof event.last_affected === "string");
-  if (typeof end?.fixed === "string") return { introduced, fixed: end.fixed };
-  if (typeof end?.last_affected === "string") return { introduced, lastAffected: end.last_affected };
-  return { introduced };
+// The end the first closing event after the opening one names, by the first end rule it matches; open when none does.
+function endOf(after: readonly Record<string, unknown>[]): RangeEnd | undefined {
+  for (const event of after) {
+    const rule = END_RULES.find(({ event: name }) => typeof event[name] === "string");
+    if (rule) return sideOf(String(event[rule.event]), rule.endOf);
+  }
+  return OPEN;
 }
 
-// The version a bound names, or none when it is not one npm's scheme accepts.
-const versionOf = (raw: string): SemverVersion | undefined => npmVersionScheme.parse(raw).semver;
-
-// None when a bound it has is not a version npm's scheme accepts.
-function toRange({ introduced, fixed, lastAffected }: RawBounds): AffectedRange | undefined {
-  const start = introduced === FROM_FIRST_VERSION ? undefined : versionOf(introduced);
-  const end = fixed ?? lastAffected;
-  const stop = end === undefined ? undefined : versionOf(end);
-  if ((introduced !== FROM_FIRST_VERSION && !start) || (end !== undefined && !stop)) return undefined;
-  const from = start ? { introduced: start } : {};
-  if (!stop) return AffectedRange.of(from);
-  return AffectedRange.of(fixed === undefined ? { ...from, lastAffected: stop } : { ...from, fixed: stop });
-}
+// A range whose sides were both read.
+const toRange = ({ start, end }: ReadRange): readonly AffectedRange[] =>
+  start && end ? [AffectedRange.of({ ...start, ...end })] : [];
