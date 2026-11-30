@@ -4,7 +4,7 @@ import { inspect } from "node:util";
 import { FakeFetch, json, noAnswer, type Route } from "../../../test/http-support.ts";
 import { ScanFailure } from "../../application/scan-failure.ts";
 import { DataSource, FailureKind } from "../../domain/failure.ts";
-import { getJson, readJson, readText, send, type SendOptions, unexpected } from "./http.ts";
+import { type AnyHttpOutcome, fetchJson, HttpOutcomeKind, getJson, readJson, readText, type RequestOptions, send, type SendOptions, unexpected } from "./http.ts";
 
 const URL = "https://source.example/data";
 const TOKEN = "test-token-not-real";
@@ -93,5 +93,43 @@ describe("http", () => {
       assert.doesNotMatch(everything, /server\.js/);
     }
     assert.match(String(errors[2]), /401/, "an unexpected answer still names its status");
+  });
+});
+
+const REQUEST: RequestOptions = { timeoutMs: 5_000 };
+
+// What an outcome holds: its JSON, or the kind of failure, with a refusal's status.
+type Held = { readonly body?: unknown; readonly failed?: HttpOutcomeKind; readonly status?: number };
+
+const heldBy = (outcome: AnyHttpOutcome): Held =>
+  outcome.read<Held>({ json: (body) => ({ body }), failed: (failure) => ({ failed: failure.kind, ...("status" in failure ? { status: failure.status } : {}) }) });
+
+describe("fetchJson", () => {
+  test("gives the JSON of an ok answer, and sends the caller's method, headers and body as JSON", async () => {
+    const fake = fakeOf(() => json({ name: "ms" }));
+    const outcome = await fetchJson(fake.fetch, URL, { ...REQUEST, method: "POST", headers: { accept: "application/json" }, body: { q: 1 } });
+    assert.deepEqual(heldBy(outcome), { body: { name: "ms" } });
+    assert.equal(outcome.kind, HttpOutcomeKind.Json);
+    assert.equal(fake.sent[0]?.method, "POST");
+    assert.deepEqual(fake.sent[0]?.body, { q: 1 });
+    assert.equal(fake.sent[0]?.headers.get("accept"), "application/json");
+    assert.ok(Object.isFrozen(outcome));
+  });
+
+  test("an answer that is not ok is refused with its status, a server error included", async () => {
+    for (const status of [404, 429, 503]) {
+      assert.deepEqual(heldBy(await fetchJson(fakeOf(() => new Response("no", { status })).fetch, URL, REQUEST)), { failed: HttpOutcomeKind.Refused, status });
+    }
+  });
+
+  test("no answer within the timeout has timed out, and a network error is unreachable", async () => {
+    assert.deepEqual(heldBy(await fetchJson(fakeOf(noAnswer).fetch, URL, { timeoutMs: 20 })), { failed: HttpOutcomeKind.TimedOut });
+    assert.deepEqual(heldBy(await fetchJson(fakeOf(() => Promise.reject(new TypeError("fetch failed"))).fetch, URL, REQUEST)), { failed: HttpOutcomeKind.Unreachable });
+  });
+
+  test("a body that is not JSON, or breaks off while it is read, is unreadable", async () => {
+    for (const route of [() => new Response("<html>not json</html>"), brokenBody]) {
+      assert.deepEqual(heldBy(await fetchJson(fakeOf(route).fetch, URL, REQUEST)), { failed: HttpOutcomeKind.Unreadable });
+    }
   });
 });

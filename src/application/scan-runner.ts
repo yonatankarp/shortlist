@@ -1,5 +1,5 @@
 import type { DependencyAdvisories } from "../domain/advisory-record.ts";
-import type { Releases } from "../domain/change.ts";
+import { Releases } from "../domain/change.ts";
 import { Finding } from "../domain/finding.ts";
 import type { KnownExploited } from "../domain/known-exploited.ts";
 import type { LockfileContents } from "../domain/lockfile.ts";
@@ -88,11 +88,11 @@ export class ScanRunner {
   async #releases(id: ScanId, ranked: Ranked): Promise<Releases> {
     const { registry, scheme, logger, maxRegistryNames } = this.#options;
     const names = registryNamesOf(ranked, scheme, maxRegistryNames);
-    if (names.length === 0) return new Map();
+    if (names.length === 0) return Releases.none();
     return registry.releases(names).catch((error: unknown) => {
       const fallback = "the package registry could not be read, so nested packages are their own updates.";
       logger.warn(`Scan ${id.value}: ${fallback} ${causeOf(error)}`);
-      return new Map();
+      return Releases.none();
     });
   }
 

@@ -1,15 +1,47 @@
 import { type Hop, packageKey } from "./finding.ts";
 import { type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
 import { Severity } from "./severity.ts";
-import { unreachable } from "./unreachable.ts";
 import { InRange, type SemverVersion, type VersionScheme } from "./version-scheme.ts";
 
 // The range a release depends on each package with, by the package's name.
 export type DependencyRanges = Readonly<Record<string, string>>;
 // A version a package lists in the registry, with the ranges it depends on by name.
 export type Release = { readonly version: SemverVersion; readonly dependencies: DependencyRanges };
-// Every release per package name. A name left out could not be read.
-export type Releases = ReadonlyMap<string, readonly Release[]>;
+
+// Every release per package name the registry answered for. A name left out could not be read, or was not asked for.
+// Releases.of keeps its own copy and freezes it, so nothing can add or take away a name.
+export class Releases {
+  readonly #byName: ReadonlyMap<string, readonly Release[]>;
+
+  private constructor(byName: ReadonlyMap<string, readonly Release[]>) {
+    this.#byName = new Map(byName);
+  }
+
+  static of(byName: ReadonlyMap<string, readonly Release[]>): Releases {
+    const releases = new Releases(byName);
+    Object.freeze(releases); // freeze's return type would drop the private field
+    return releases;
+  }
+
+  // No name read, as when the registry was not asked or could not be read.
+  static none(): Releases {
+    return Releases.of(new Map());
+  }
+
+  // The names it holds releases for, in the order they were given.
+  get names(): readonly string[] {
+    return Object.freeze([...this.#byName.keys()]);
+  }
+
+  has(name: string): boolean {
+    return this.#byName.has(name);
+  }
+
+  // Every release of the name; none when the name was not read.
+  listed(name: string): readonly Release[] | undefined {
+    return this.#byName.get(name);
+  }
+}
 
 // What a change touches: package-lock.json alone, a direct dependency, an override of a nested package, or the
 // package itself (to remove or replace it, or as its own update when the registry could not say more).
@@ -48,16 +80,53 @@ const STANDING: Readonly<Record<Difficulty, Standing>> = {
 // An action a change fixes, with the paths in it covers; none for a direct package.
 export type ChangeItem = { readonly action: RemediationAction; readonly paths: readonly (readonly string[])[] };
 
-// What a change holds before it is judged: what it changes, as a key, the package it changes, if any, the actions
-// it fixes in rank order, and whether it names the package itself only because the registry cap left out a name.
+// What a change holds before it is judged: what it changes, as a key, the package it changes, if any, and the actions
+// it fixes in rank order.
 type ChangeFields = {
   readonly key: string;
   readonly name?: string;
   readonly from?: SemverVersion;
   readonly to?: SemverVersion;
   readonly items: readonly ChangeItem[];
-  readonly pastCap: boolean;
 };
+
+// What a change's group is worked out from.
+type GroupFacts = { readonly urgency: Urgency; readonly top: RemediationAction; readonly dropsIn: boolean };
+
+type GroupRule = { readonly group: Group; readonly applies: (facts: GroupFacts) => boolean };
+
+// A change is in the group of the first of these that applies, else This week: Can wait for a Can wait action, Do now
+// when its top action is urgent at critical or it drops in.
+const GROUP_RULES: readonly GroupRule[] = Object.freeze([
+  { group: Group.CanWait, applies: ({ urgency }: GroupFacts) => urgency === Urgency.CanWait },
+  { group: Group.DoNow, applies: ({ top, dropsIn }: GroupFacts) => urgentSeverityOf(top) === Severity.Critical || dropsIn },
+]);
+
+// What a change's difficulty is worked out from.
+type DifficultyFacts = {
+  readonly items: readonly ChangeItem[];
+  readonly to: SemverVersion | undefined;
+  readonly from: readonly SemverVersion[]; // the installed versions it changes from
+  readonly scheme: VersionScheme;
+};
+
+type DifficultyRule = { readonly difficulty: Difficulty; readonly applies: (facts: DifficultyFacts) => boolean };
+
+const REMOVE: DifficultyRule = {
+  difficulty: Difficulty.Remove,
+  applies: ({ items }: DifficultyFacts) => items.some(({ action }) => action.malicious),
+};
+
+// A change is as hard as the first of these that applies, else it drops in: removing a malicious package it fixes, no
+// fix yet without a target, code changes when the target crosses a major version from any version it changes from.
+const DIFFICULTY_RULES: readonly DifficultyRule[] = Object.freeze([
+  REMOVE,
+  { difficulty: Difficulty.NoFix, applies: ({ to }: DifficultyFacts) => to === undefined },
+  {
+    difficulty: Difficulty.CodeChanges,
+    applies: ({ to, from, scheme }: DifficultyFacts) => to !== undefined && from.some((installed) => scheme.isBreaking(installed, to)),
+  },
+]);
 
 // What the customer changes to fix one or more Fix first actions. Like a sealed class: one final class per kind,
 // AnyChange is every one of them, and each kind answers for itself what differs. Immutable; made only by planChanges.
@@ -68,40 +137,35 @@ export abstract class Change<K extends ChangeKind = ChangeKind> {
   readonly from: SemverVersion | undefined;
   readonly to: SemverVersion | undefined;
   readonly items: readonly ChangeItem[]; // in rank order
-  // Names the package itself because every way it covers needed a name the registry was not asked for, past the cap.
-  readonly pastCap: boolean;
   readonly #scheme: VersionScheme;
   readonly #urgency: Urgency;
 
-  // The final classes add no fields, so the change is whole, and frozen, when this returns. It stores only what it is
-  // given and calls nothing a final class overrides: difficulty and group ask each kind when they are read.
-  protected constructor(kind: K, fields: ChangeFields, scheme: VersionScheme, urgency: Urgency) {
-    const { key, name, from, to, items, pastCap } = fields;
+  // It stores only what it is given and calls nothing a final class overrides: difficulty and group ask each kind when
+  // they are read. Each final class's `of` freezes it, since PackageChange adds a field after this constructor.
+  protected constructor(kind: K, { key, name, from, to, items }: ChangeFields, scheme: VersionScheme, urgency: Urgency) {
+    if (items.length === 0) throw new Error(`A ${kind} change must fix at least one action.`);
     this.kind = kind;
     this.key = key;
     this.name = name;
     this.from = from;
     this.to = to;
     this.items = items;
-    this.pastCap = pastCap;
     this.#scheme = scheme;
     this.#urgency = urgency;
-    Object.freeze(this);
   }
 
   get difficulty(): Difficulty {
-    return this.items.some(({ action }) => action.malicious) ? Difficulty.Remove : this.fixDifficulty(this.#scheme);
+    const facts: DifficultyFacts = { items: this.items, to: this.to, from: this.changesFrom(), scheme: this.#scheme };
+    return this.difficultyRules().find(({ applies }) => applies(facts))?.difficulty ?? Difficulty.DropIn;
   }
 
   get dropsIn(): boolean {
     return this.difficulty === Difficulty.DropIn;
   }
 
-  // Can wait for a Can wait action; else Do now when its top action is urgent at critical or it drops in, else This week.
   get group(): Group {
-    if (this.#urgency === Urgency.CanWait) return Group.CanWait;
-    const now = urgentSeverityOf(this.top) === Severity.Critical || this.dropsIn;
-    return now ? Group.DoNow : Group.ThisWeek;
+    const facts: GroupFacts = { urgency: this.#urgency, top: this.top, dropsIn: this.dropsIn };
+    return GROUP_RULES.find(({ applies }) => applies(facts))?.group ?? Group.ThisWeek;
   }
 
   get standing(): Standing {
@@ -113,18 +177,20 @@ export abstract class Change<K extends ChangeKind = ChangeKind> {
     return 0;
   }
 
-  // Its highest-ranked action, which sets its risk.
-  get top(): RemediationAction {
-    return (this.items[0] as ChangeItem).action; // a change always fixes something
+  // Names the package itself only because every way it covers needed a name the registry was not asked for, past the
+  // cap. Only a package change can.
+  get pastCap(): boolean {
+    return false;
   }
 
-  // How hard it is when nothing it fixes is malicious: no fix yet without a target, else whether the target crosses
-  // a major version from any version it changes from.
-  protected fixDifficulty(scheme: VersionScheme): Difficulty {
-    const { to } = this;
-    if (!to) return Difficulty.NoFix;
-    const breaking = this.changesFrom().some((installed) => scheme.isBreaking(installed, to));
-    return breaking ? Difficulty.CodeChanges : Difficulty.DropIn;
+  // Its highest-ranked action, which sets its risk. The constructor makes sure there is one.
+  get top(): RemediationAction {
+    return this.items.reduce((first) => first).action;
+  }
+
+  // The rules its difficulty is worked out by.
+  protected difficultyRules(): readonly DifficultyRule[] {
+    return DIFFICULTY_RULES;
   }
 
   // The installed versions it changes from: those of the actions it fixes.
@@ -140,12 +206,14 @@ export class RefreshChange extends Change<typeof ChangeKind.Refresh> {
   }
 
   static of(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency): RefreshChange {
-    return new RefreshChange(fields, scheme, urgency);
+    const change = new RefreshChange(fields, scheme, urgency);
+    Object.freeze(change); // freeze's return type would drop the private fields
+    return change;
   }
 
-  // The ranges stay as they are, so it always drops in.
-  protected override fixDifficulty(): Difficulty {
-    return Difficulty.DropIn;
+  // The ranges stay as they are, so it drops in unless it removes a malicious package.
+  protected override difficultyRules(): readonly DifficultyRule[] {
+    return REFRESH_DIFFICULTY_RULES;
   }
 
   override get refreshed(): number {
@@ -160,7 +228,9 @@ export class UpdateChange extends Change<typeof ChangeKind.Update> {
   }
 
   static of(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency): UpdateChange {
-    return new UpdateChange(fields, scheme, urgency);
+    const change = new UpdateChange(fields, scheme, urgency);
+    Object.freeze(change); // freeze's return type would drop the private fields
+    return change;
   }
 
   // The direct dependency's own installed version, when the lockfile names it.
@@ -176,7 +246,9 @@ export class OverrideChange extends Change<typeof ChangeKind.Override> {
   }
 
   static of(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency): OverrideChange {
-    return new OverrideChange(fields, scheme, urgency);
+    const change = new OverrideChange(fields, scheme, urgency);
+    Object.freeze(change); // freeze's return type would drop the private fields
+    return change;
   }
 
   // Blocked until the parents release a fix, however hard the override itself is.
@@ -187,14 +259,27 @@ export class OverrideChange extends Change<typeof ChangeKind.Override> {
 
 // Changes the package itself: removes or replaces it, or is its own update when the registry could not say more.
 export class PackageChange extends Change<typeof ChangeKind.Package> {
-  private constructor(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency) {
+  readonly #pastCap: boolean;
+
+  private constructor(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency, pastCap: boolean) {
     super(ChangeKind.Package, fields, scheme, urgency);
+    this.#pastCap = pastCap;
   }
 
-  static of(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency): PackageChange {
-    return new PackageChange(fields, scheme, urgency);
+  // `pastCap`: every way it covers needed a name the registry was not asked for, past the cap.
+  static of(fields: ChangeFields, scheme: VersionScheme, urgency: Urgency, pastCap = false): PackageChange {
+    const change = new PackageChange(fields, scheme, urgency, pastCap);
+    Object.freeze(change); // freeze's return type would drop the private field
+    return change;
+  }
+
+  override get pastCap(): boolean {
+    return this.#pastCap;
   }
 }
+
+// A refresh keeps the ranges as they are: only removing a malicious package is harder than a drop-in.
+const REFRESH_DIFFICULTY_RULES: readonly DifficultyRule[] = Object.freeze([REMOVE]);
 
 // Every kind of change. A switch over it whose default takes `never` stops compiling when a kind is added.
 export type AnyChange = RefreshChange | UpdateChange | OverrideChange | PackageChange;
@@ -209,7 +294,7 @@ const namesOf = (way: readonly Hop[]): string[] => way.map(({ name }) => name);
 const isRefresh = ({ to, wanted }: RemediationAction, scheme: VersionScheme): boolean =>
   to !== undefined && wanted.length > 0 && wanted.every((range) => scheme.satisfies(to, range) === InRange.Yes);
 
-const NO_NAMES: ReadonlySet<string> = new Set();
+const NO_NAMES: readonly string[] = Object.freeze([]);
 
 // The names whose releases the changes need: those on the ways of indirect actions a refresh does not fix.
 export function registryNames(actions: readonly RemediationAction[], scheme: VersionScheme): string[] {
@@ -221,14 +306,25 @@ export function registryNames(actions: readonly RemediationAction[], scheme: Ver
 const ClimbKind = { Refresh: "refresh", Update: "update", None: "none", Unknown: "unknown", PastCap: "past cap" } as const;
 type ClimbKind = (typeof ClimbKind)[keyof typeof ClimbKind];
 
+// The action a walk climbed for, its target, the way's path, and every action in the list.
+type ClimbContext = {
+  readonly action: RemediationAction;
+  readonly to: SemverVersion;
+  readonly paths: string[][];
+  readonly actions: readonly RemediationAction[];
+};
+
 // Like a sealed class, as Change is: one final class per kind, and AnyClimb is every one of them. Made only by
-// Climber.climb, and frozen by each final class's `of`, since UpdateClimb adds a field after this constructor.
+// Climber.climb, and frozen by each final class's `of`, since UpdateClimb and NoneClimb add fields after this
+// constructor. Each kind says which share of a change its way needs.
 abstract class Climb<K extends ClimbKind = ClimbKind> {
   readonly kind: K;
 
   protected constructor(kind: K) {
     this.kind = kind;
   }
+
+  abstract shareFor(context: ClimbContext): Share;
 }
 
 // The way refreshes: its ranges already admit the fix, or the installed release of its direct dependency brings it.
@@ -240,34 +336,53 @@ class RefreshClimb extends Climb<typeof ClimbKind.Refresh> {
   static of(): RefreshClimb {
     return Object.freeze(new RefreshClimb());
   }
+
+  shareFor({ paths }: ClimbContext): Share {
+    return refresh(paths);
+  }
 }
 
-// The way's direct dependency updates to `to`, its first release that brings the fix.
+// The way's direct dependency, `top`, updates to `to`, its first release that brings the fix.
 class UpdateClimb extends Climb<typeof ClimbKind.Update> {
+  readonly top: Hop;
   readonly to: SemverVersion;
 
-  private constructor(to: SemverVersion) {
+  private constructor(top: Hop, to: SemverVersion) {
     super(ClimbKind.Update);
+    this.top = top;
     this.to = to;
   }
 
-  static of(to: SemverVersion): UpdateClimb {
-    return Object.freeze(new UpdateClimb(to));
+  static of(top: Hop, to: SemverVersion): UpdateClimb {
+    return Object.freeze(new UpdateClimb(top, to));
+  }
+
+  shareFor({ paths }: ClimbContext): Share {
+    return update(this.top.name, this.top.version, this.to, paths);
   }
 }
 
-// No release of the way's direct dependency brings the fix.
+// No release of the way's direct dependency, `top`, brings the fix: a package change when the direct dependency has no
+// fix either, so the package rides along with it, else an override.
 class NoneClimb extends Climb<typeof ClimbKind.None> {
-  private constructor() {
+  readonly top: Hop;
+
+  private constructor(top: Hop) {
     super(ClimbKind.None);
+    this.top = top;
   }
 
-  static of(): NoneClimb {
-    return Object.freeze(new NoneClimb());
+  static of(top: Hop): NoneClimb {
+    return Object.freeze(new NoneClimb(top));
+  }
+
+  shareFor({ action, to, paths, actions }: ClimbContext): Share {
+    const noFix = actions.find((other) => other.direct && other.name === this.top.name && !other.to);
+    return noFix ? packageShare(noFix, paths) : override(action, to, paths);
   }
 }
 
-// The walk cannot tell.
+// The walk cannot tell: the package is its own change.
 class UnknownClimb extends Climb<typeof ClimbKind.Unknown> {
   private constructor() {
     super(ClimbKind.Unknown);
@@ -276,9 +391,14 @@ class UnknownClimb extends Climb<typeof ClimbKind.Unknown> {
   static of(): UnknownClimb {
     return Object.freeze(new UnknownClimb());
   }
+
+  shareFor({ action, paths }: ClimbContext): Share {
+    return packageShare(action, paths);
+  }
 }
 
-// The walk cannot tell only because it needed a name the registry was not asked for, past the cap.
+// The walk cannot tell only because it needed a name the registry was not asked for, past the cap: the package is its
+// own change, marked so.
 class PastCapClimb extends Climb<typeof ClimbKind.PastCap> {
   private constructor() {
     super(ClimbKind.PastCap);
@@ -287,9 +407,13 @@ class PastCapClimb extends Climb<typeof ClimbKind.PastCap> {
   static of(): PastCapClimb {
     return Object.freeze(new PastCapClimb());
   }
+
+  shareFor({ action, paths }: ClimbContext): Share {
+    return packageShare(action, paths, true);
+  }
 }
 
-// Every kind of climb. A switch over it whose default takes `never` stops compiling when a kind is added.
+// Every kind of climb.
 type AnyClimb = RefreshClimb | UpdateClimb | NoneClimb | UnknownClimb | PastCapClimb;
 
 // Whether a release of a way's direct dependency brings the fix: yes, no, unknown when the walk cannot tell, or past
@@ -300,25 +424,26 @@ type BringsFix = (typeof BringsFix)[keyof typeof BringsFix];
 // How a walk that found no release bringing the fix ends, by what its releases answered.
 type UnsureEnd = { readonly answer: BringsFix; readonly climb: () => AnyClimb };
 
-// The first of these that some release answered, else no release brings the fix: a release the walk could not tell
-// for makes it unknown before one it could not tell for only because of the cap.
-const UNSURE_ENDS: readonly UnsureEnd[] = [
+// The first of these that some release answered, else no release brings the fix. A release the walk could not tell
+// for, for any reason but the cap, makes it unknown before one it could not tell for only because of the cap, so a walk
+// counts as past the cap only when the cap is all that stopped it.
+const UNSURE_ENDS: readonly UnsureEnd[] = Object.freeze([
   { answer: BringsFix.Unknown, climb: UnknownClimb.of },
   { answer: BringsFix.PastCap, climb: PastCapClimb.of },
-];
+]);
 
-// Where a walk up a way starts: the installed version of the way's direct dependency, and every release of it.
-type Start = { readonly installed: SemverVersion; readonly listed: readonly Release[] };
+// Where a walk up a way starts: the way's direct dependency, its installed version, and every release of it.
+type Start = { readonly top: Hop; readonly installed: SemverVersion; readonly listed: readonly Release[] };
 
 // How npm resolves a way from a release of its direct dependency: each hop at the highest release its parent's range
 // admits. It remembers each answer, because every release of the direct dependency asks the same questions.
 class Climber {
   readonly #releases: Releases;
   readonly #scheme: VersionScheme;
-  readonly #pastCap: ReadonlySet<string>;
-  readonly #highest = new Map<string, Release | undefined>();
+  readonly #pastCap: readonly string[];
+  readonly #highest = new Map<string, Release | undefined>(); // the memo of #highestIn, private to the walk
 
-  constructor(releases: Releases, scheme: VersionScheme, pastCap: ReadonlySet<string>) {
+  constructor(releases: Releases, scheme: VersionScheme, pastCap: readonly string[]) {
     this.#releases = releases;
     this.#scheme = scheme;
     this.#pastCap = pastCap;
@@ -336,11 +461,14 @@ class Climber {
     const below = way.slice(1);
     const candidates = this.#candidatesAbove(start.installed, start.listed);
     const fixing = candidates.find((release) => this.#bringsFix(release, below, target) === BringsFix.Yes);
-    if (fixing) {
-      return this.#isInstalled(fixing, start.installed) ? RefreshClimb.of() : UpdateClimb.of(fixing.version);
-    }
+    if (fixing) return this.#fixedBy(fixing, start);
     const answers = candidates.map((release) => this.#bringsFix(release, below, target));
-    return (UNSURE_ENDS.find(({ answer }) => answers.includes(answer))?.climb ?? NoneClimb.of)();
+    return UNSURE_ENDS.find(({ answer }) => answers.includes(answer))?.climb() ?? NoneClimb.of(start.top);
+  }
+
+  // The release that brings the fix: a refresh when it is the installed one, else an update to it.
+  #fixedBy({ version }: Release, { top, installed }: Start): AnyClimb {
+    return this.#scheme.compare(version, installed) === 0 ? RefreshClimb.of() : UpdateClimb.of(top, version);
   }
 
   // A walk that cannot start: past the cap when only the direct dependency's releases are missing, and it was not
@@ -353,7 +481,7 @@ class Climber {
 
   // The registry was not asked for the name, because of the cap.
   #isPastCap(name: string): boolean {
-    return this.#pastCap.has(name) && !this.#releases.has(name);
+    return this.#pastCap.includes(name) && !this.#releases.has(name);
   }
 
   // The range the package's own parent declares already admits the target.
@@ -366,9 +494,9 @@ class Climber {
   // registry left it out or the walk cannot check the way.
   #startOf(way: readonly Hop[]): Start | undefined {
     const [top] = way;
-    const listed = top && this.#releases.get(top.name);
+    const listed = top && this.#releases.listed(top.name);
     if (!top?.version || !listed || !this.#canWalk(way)) return undefined;
-    return { installed: top.version, listed };
+    return { top, installed: top.version, listed };
   }
 
   // Every hop is one the lockfile lets it check: not a skipped entry, and with a range the scheme reads.
@@ -385,10 +513,6 @@ class Climber {
     return listed
       .filter(({ version }) => scheme.stable(version) && scheme.compare(version, installed) >= 0)
       .sort((a, b) => scheme.compare(a.version, b.version));
-  }
-
-  #isInstalled({ version }: Release, installed: SemverVersion): boolean {
-    return this.#scheme.compare(version, installed) === 0;
   }
 
   // Resolves the hops below `parent` in turn. Yes once a parent no longer depends on the next hop; unknown for a hop no
@@ -416,7 +540,7 @@ class Climber {
   // The first of the highest releases of `name` that `range` admits.
   #findHighest(name: string, range: string): Release | undefined {
     const scheme = this.#scheme;
-    const listed = this.#releases.get(name) ?? [];
+    const listed = this.#releases.listed(name) ?? [];
     const inRange = listed.filter(({ version }) => scheme.satisfies(version, range) === InRange.Yes);
     return inRange.reduce<Release | undefined>(
       (best, each) => (best && scheme.compare(each.version, best.version) <= 0 ? best : each),
@@ -430,8 +554,9 @@ class Climber {
 type Share = Omit<ChangeFields, "items"> & {
   readonly make: MakeChange;
   readonly paths: string[][];
+  readonly pastCap: boolean;
 };
-type MakeChange = (fields: ChangeFields, scheme: VersionScheme, urgency: Urgency) => AnyChange;
+type MakeChange = (fields: ChangeFields, scheme: VersionScheme, urgency: Urgency, pastCap: boolean) => AnyChange;
 
 const refresh = (paths: string[][]): Share => ({ key: "refresh", make: RefreshChange.of, paths, pastCap: false });
 
@@ -467,49 +592,41 @@ const packageShare = ({ name, from, to }: RemediationAction, paths: string[][], 
   pastCap,
 });
 
-// The change that fixes `action` on one way in, from what npm's resolution of that way can do.
-function changeFor(
-  action: RemediationAction,
-  to: SemverVersion,
-  way: readonly Hop[],
-  climbed: AnyClimb,
-  actions: readonly RemediationAction[],
-): Share {
-  const top = way[0] as Hop;
-  const paths = [namesOf(way)];
-  switch (climbed.kind) {
-    case ClimbKind.Unknown:
-      return packageShare(action, paths);
-    case ClimbKind.PastCap:
-      return packageShare(action, paths, true);
-    case ClimbKind.Refresh:
-      return refresh(paths);
-    case ClimbKind.Update:
-      return update(top.name, top.version, climbed.to, paths);
-    case ClimbKind.None: {
-      // No release of the direct dependency brings the fix: a package change when it has no fix either, else an
-      // override.
-      const noFix = actions.find((other) => other.direct && other.name === top.name && !other.to);
-      return noFix ? packageShare(noFix, paths) : override(action, to, paths);
-    }
-    default:
-      return unreachable(climbed);
-  }
-}
+// What an action's shares are worked out from.
+type ShareContext = {
+  readonly action: RemediationAction;
+  readonly to: SemverVersion;
+  readonly actions: readonly RemediationAction[];
+  readonly climber: Climber;
+  readonly scheme: VersionScheme;
+};
 
-// The changes one action needs, in order.
+type ShareRule = { readonly applies: (context: ShareContext) => boolean; readonly sharesOf: (context: ShareContext) => Share[] };
+
+// An action with a target gets the shares of the first of these that applies, else one share per way in, from what
+// npm's resolution of that way can do: an update of a direct dependency, a refresh when every declared range admits
+// the target, and a package change for a nested package with no way in.
+const SHARE_RULES: readonly ShareRule[] = Object.freeze([
+  { applies: ({ action }: ShareContext) => action.direct, sharesOf: ({ action, to }: ShareContext) => [update(action.name, action.from, to, [])] },
+  { applies: ({ action, scheme }: ShareContext) => isRefresh(action, scheme), sharesOf: ({ action }: ShareContext) => [refresh(action.ways.map(namesOf))] },
+  { applies: ({ action }: ShareContext) => action.ways.length === 0, sharesOf: ({ action }: ShareContext) => [packageShare(action, [])] },
+]);
+
+// One share per way in, from the walk up that way.
+const climbedShares = ({ action, to, actions, climber }: ShareContext): Share[] =>
+  action.ways.map((way) => climber.climb(way, to).shareFor({ action, to, paths: [namesOf(way)], actions }));
+
+// The changes one action needs, in order. One with no target is its own package change.
 function sharesOf(
   action: RemediationAction,
   actions: readonly RemediationAction[],
   climber: Climber,
   scheme: VersionScheme,
 ): Share[] {
-  const { to, ways } = action;
-  if (!to) return [packageShare(action, ways.map(namesOf))];
-  if (action.direct) return [update(action.name, action.from, to, [])];
-  if (isRefresh(action, scheme)) return [refresh(ways.map(namesOf))];
-  if (ways.length === 0) return [packageShare(action, [])];
-  return ways.map((way) => changeFor(action, to, way, climber.climb(way, to), actions));
+  const { to } = action;
+  if (!to) return [packageShare(action, action.ways.map(namesOf))];
+  const context: ShareContext = { action, to, actions, climber, scheme };
+  return (SHARE_RULES.find(({ applies }) => applies(context))?.sharesOf ?? climbedShares)(context);
 }
 
 // A change taking shape: the shares with one key, merged.
@@ -536,7 +653,7 @@ function addShare(
 
 // The change a draft makes, its items in rank order.
 function changeOf(
-  { make, items, ...fields }: Draft,
+  { make, items, pastCap, ...fields }: Draft,
   rank: (action: RemediationAction) => number,
   scheme: VersionScheme,
   urgency: Urgency,
@@ -544,7 +661,7 @@ function changeOf(
   const ranked = [...items]
     .sort(([a], [b]) => rank(a) - rank(b))
     .map(([action, paths]) => Object.freeze({ action, paths: Object.freeze(paths) }));
-  return make({ ...fields, items: Object.freeze(ranked) }, scheme, urgency);
+  return make({ ...fields, items: Object.freeze(ranked) }, scheme, urgency, pastCap);
 }
 
 // The changes that fix the given actions, each in the rank order of its top action: for Fix first, Do now first, then
@@ -556,7 +673,7 @@ export function planChanges(
   urgency: Urgency,
   releases: Releases,
   scheme: VersionScheme,
-  pastCap: ReadonlySet<string> = NO_NAMES,
+  pastCap: readonly string[] = NO_NAMES,
 ): AnyChange[] {
   const climber = new Climber(releases, scheme, pastCap);
   const drafts = new Map<string, Draft>();
@@ -564,6 +681,14 @@ export function planChanges(
     for (const share of sharesOf(action, actions, climber, scheme)) addShare(drafts, share, action, scheme);
   }
   const rank = (action: RemediationAction) => actions.indexOf(action);
-  const order = (change: AnyChange) => (change.group === Group.DoNow ? 0 : actions.length) + rank(change.top);
-  return [...drafts.values()].map((draft) => changeOf(draft, rank, scheme, urgency)).sort((a, b) => order(a) - order(b));
+  const byOrder = (a: AnyChange, b: AnyChange) => CHANGE_ORDER.map((compare) => compare(a, b, rank)).find((order) => order !== 0) ?? 0;
+  return [...drafts.values()].map((draft) => changeOf(draft, rank, scheme, urgency)).sort(byOrder);
 }
+
+type ChangeComparator = (a: AnyChange, b: AnyChange, rank: (action: RemediationAction) => number) => number;
+
+// Changes are sorted by the first of these that tells them apart: Do now first, then by the rank of the top action.
+const CHANGE_ORDER: readonly ChangeComparator[] = Object.freeze([
+  (a: AnyChange, b: AnyChange) => Number(b.group === Group.DoNow) - Number(a.group === Group.DoNow),
+  (a: AnyChange, b: AnyChange, rank: (action: RemediationAction) => number) => rank(a.top) - rank(b.top),
+]);

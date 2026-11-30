@@ -4,8 +4,8 @@ import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { finding, fixedIn, registry, v } from "../../test/domain-support.ts";
 import { flatmapStreamViaEventStream, REQUEST_RELEASES, toughCookieViaRequest } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
-import type { Change, Releases } from "./change.ts";
-import { type PlanLine, planOf } from "./plan.ts";
+import { type Change, Releases } from "./change.ts";
+import { type AnyPlanLine, PlanLineKind, planOf } from "./plan.ts";
 import { prioritize } from "./prioritize.ts";
 import { Severity } from "./severity.ts";
 import { Theme } from "./weakness.ts";
@@ -29,14 +29,20 @@ const APP: Finding[] = [
   finding({ name: "debug", version: "2.6.8", severity: Severity.Moderate, ranges: fixedIn("2.6.9") }),
 ];
 
-const plan = (findings: readonly Finding[], releases: Releases = new Map()) => planOf(prioritize(findings, 120, [], npmVersionScheme, releases));
+const plan = (findings: readonly Finding[], releases: Releases = Releases.none()) => planOf(prioritize(findings, 120, [], npmVersionScheme, releases));
 const names = (changes: readonly Change[]) => changes.map(({ name, items }) => name ?? items[0]?.action.name);
 
-// A line with its changes as names, so a test reads what the line is about.
-function shown(line: PlanLine) {
-  if (line.kind === "today" || line.kind === "needs work") return { ...line, changes: names(line.changes) };
-  if (line.kind === "blocked") return { ...line, noFix: names(line.noFix), overrides: names(line.overrides) };
-  return line;
+// A line as plain data with its changes as names, so a test reads what the line is about.
+function shown(line: AnyPlanLine) {
+  switch (line.kind) {
+    case PlanLineKind.Today:
+    case PlanLineKind.NeedsWork:
+      return { ...line, changes: names(line.changes) };
+    case PlanLineKind.Blocked:
+      return { ...line, noFix: names(line.noFix), overrides: names(line.overrides) };
+    default:
+      return { ...line };
+  }
 }
 
 describe("Requirement: The plan", () => {
@@ -64,15 +70,26 @@ describe("Requirement: The plan", () => {
   });
 
   test("Scenario: Clean", () => {
-    assert.deepEqual(plan([]), [{ kind: "clean", packages: 120 }]);
+    assert.deepEqual(plan([]).map(shown), [{ kind: "clean", packages: 120 }]);
   });
 
   test("Scenario: Nothing urgent", () => {
     const waiting = [finding({ name: "a", severity: Severity.Moderate, ranges: fixedIn("1.0.1") }), finding({ name: "b", severity: Severity.Low })];
-    assert.deepEqual(plan(waiting), [{ kind: "waiting", updates: 2, dropIns: 1 }]);
+    assert.deepEqual(plan(waiting).map(shown), [{ kind: "waiting", updates: 2, dropIns: 1 }]);
   });
 
   test("a malicious package with no clean version is today's, and no risk line without a known weakness", () => {
     assert.deepEqual(plan([flatmapStreamViaEventStream()]).map(shown), [{ kind: "today", changes: ["flatmap-stream"] }]);
+  });
+});
+
+describe("PlanLine", () => {
+  test("each line, and the lists it holds, cannot be changed", () => {
+    const lines = plan(APP, registry(REQUEST_RELEASES));
+    assert.ok(Object.isFrozen(lines));
+    for (const line of lines) {
+      assert.ok(Object.isFrozen(line), line.kind);
+      for (const value of Object.values(line)) if (Array.isArray(value)) assert.ok(Object.isFrozen(value), line.kind);
+    }
   });
 });

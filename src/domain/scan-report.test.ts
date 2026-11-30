@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { actionFor, finding } from "../../test/domain-support.ts";
 import { bsonViaMongodb } from "../../test/domain-fixtures.ts";
-import { planChanges, Urgency } from "./change.ts";
+import { planChanges, Urgency, Releases } from "./change.ts";
 import type { RemediationAction } from "./remediation-action.ts";
 import { ScanReport } from "./scan-report.ts";
 
@@ -30,7 +30,7 @@ describe("ScanReport", () => {
 
   test("counts the changes in both lists that name the package itself only because of the cap", () => {
     const bson = [actionFor(bsonViaMongodb())];
-    const plan = (urgency: Urgency, pastCap: string[]) => planChanges(bson, urgency, new Map(), npmVersionScheme, new Set(pastCap));
+    const plan = (urgency: Urgency, pastCap: string[]) => planChanges(bson, urgency, Releases.none(), npmVersionScheme, pastCap);
     const made = ScanReport.of({
       fixFirst: bson,
       canWait: bson,

@@ -11,27 +11,14 @@ import {
   toughCookieViaRequest,
 } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
-import {
-  type AnyChange,
-  Difficulty,
-  Group,
-  ChangeKind,
-  OverrideChange,
-  PackageChange,
-  planChanges,
-  RefreshChange,
-  registryNames,
-  type Releases,
-  UpdateChange,
-  Urgency,
-} from "./change.ts";
+import { type AnyChange, Difficulty, Group, ChangeKind, OverrideChange, PackageChange, planChanges, RefreshChange, registryNames, UpdateChange, Urgency, Releases } from "./change.ts";
 import { Severity } from "./severity.ts";
 
 // The changes for findings given in rank order, one action each. Which list a finding is on, and the rank order itself,
 // are the ranking's rules: prioritize.test.ts checks them.
-const changesOf = (findings: Finding[], releases: Releases = new Map()) =>
+const changesOf = (findings: Finding[], releases: Releases = Releases.none()) =>
   planChanges(findings.map(actionFor), Urgency.FixFirst, releases, npmVersionScheme);
-const waitingOf = (findings: Finding[], releases: Releases = new Map()) =>
+const waitingOf = (findings: Finding[], releases: Releases = Releases.none()) =>
   planChanges(findings.map(actionFor), Urgency.CanWait, releases, npmVersionScheme);
 
 const BSON = bsonViaMongodb();
@@ -322,12 +309,54 @@ describe("the kinds of change are a closed set", () => {
 describe("Requirement: Registry lookups are bounded", () => {
   test("a package change is past the cap only when its walk needed a name the registry was not asked for because of the cap", () => {
     const planned = (releases: Releases, pastCap: string[]) =>
-      planChanges([actionFor(BSON)], Urgency.FixFirst, releases, npmVersionScheme, new Set(pastCap)).map((change) => `${line(change)} ${change.pastCap}`);
+      planChanges([actionFor(BSON)], Urgency.FixFirst, releases, npmVersionScheme, pastCap).map((change) => `${line(change)} ${change.pastCap}`);
     const { "mongodb-core": _, ...withoutCore } = MONGODB_RELEASES;
     assert.deepEqual(planned(registry({}), ["mongodb", "mongodb-core", "bson"]), ["package bson 1.0.9 → 1.1.4: bson true"]);
     assert.deepEqual(planned(registry(withoutCore), ["mongodb-core"]), ["package bson 1.0.9 → 1.1.4: bson true"], "a name further down the way");
     assert.deepEqual(planned(registry(withoutCore), []), ["package bson 1.0.9 → 1.1.4: bson false"], "asked for, but not read");
     assert.deepEqual(planned(registry({}), ["mongodb-core", "bson"]), ["package bson 1.0.9 → 1.1.4: bson false"], "the walk stopped at a name it asked for");
     assert.deepEqual(planned(registry(MONGODB_RELEASES), []), ["update mongodb 3.1.1 → 3.1.3: bson false"]);
+  });
+
+  test("a walk the cap stopped on one release and something else stopped on another is unknown, not past the cap", () => {
+    // mongodb 3.1.1 reaches bson, past the cap; 3.1.13 needs a mongodb-core 3.1.11 the registry did not list.
+    const releases = registry({ mongodb: { "3.1.1": { "mongodb-core": "3.1.0" }, "3.1.13": { "mongodb-core": "3.1.11" } }, "mongodb-core": { "3.1.0": { bson: "~1.0.4" } } });
+    const [change] = planChanges([actionFor(BSON)], Urgency.FixFirst, releases, npmVersionScheme, ["bson"]);
+    assert.equal(line(change!), "package bson 1.0.9 → 1.1.4: bson");
+    assert.equal(change?.pastCap, false);
+  });
+
+  test("a change stays past the cap only while every way it covers is", () => {
+    const twoWays = bsonViaMongodb({ ways: [way("mongodb@3.1.1 ^3.1.0", "mongodb-core@3.1.0 3.1.0", "bson@1.0.9 ~1.0.4"), way("other@1.0.0 ^1.0.0", "bson@1.0.9 ~1.0.4")] });
+    const planned = (pastCap: string[]) => planChanges([actionFor(twoWays)], Urgency.FixFirst, Releases.none(), npmVersionScheme, pastCap);
+    assert.deepEqual(planned(["mongodb", "other"]).map((change) => change.pastCap), [true]);
+    assert.deepEqual(planned(["mongodb"]).map((change) => change.pastCap), [false], "the way through other was asked for, and not read");
+  });
+});
+
+describe("Releases", () => {
+  test("lists each name's releases, keeps its own copy, and cannot be changed", () => {
+    const given = new Map([["ms", [{ version: v("2.1.3"), dependencies: {} }]]]);
+    const releases = Releases.of(given);
+    given.set("debug", []);
+    assert.deepEqual(releases.names, ["ms"]);
+    assert.equal(releases.has("debug"), false);
+    assert.deepEqual(releases.listed("ms")?.map(({ version }) => version.value), ["2.1.3"]);
+    assert.equal(releases.listed("debug"), undefined);
+    assert.ok(Object.isFrozen(releases));
+    assert.deepEqual(Releases.none().names, []);
+  });
+});
+
+describe("Change", () => {
+  test("every kind of change is frozen when it is made", () => {
+    const changes = [
+      ...changesOf([minimistViaMkdirpAndRc()]),
+      ...changesOf([finding({ name: "lodash" })]),
+      ...changesOf([BSON], registry({ ...MONGODB_RELEASES, mongodb: { "3.1.1": { "mongodb-core": "3.1.0" } } })),
+      ...changesOf([finding({ name: "swig", ranges: [AffectedRange.of({})] })]),
+    ];
+    assert.deepEqual(changes.map(({ kind }) => kind), [ChangeKind.Refresh, ChangeKind.Update, ChangeKind.Override, ChangeKind.Package]);
+    for (const change of changes) assert.ok(Object.isFrozen(change), change.kind);
   });
 });

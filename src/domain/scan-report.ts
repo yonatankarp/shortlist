@@ -31,17 +31,16 @@ type VerdictRule = { readonly verdict: Verdict; readonly applies: (lists: Verdic
 const isCritical = (action: RemediationAction) => urgentSeverityOf(action) === Severity.Critical;
 
 // A report gets the verdict of the first rule that applies, so a new verdict is one more entry: clean without
-// findings, nothing urgent with nothing to fix first, else as urgent as its most urgent action. The last rule
-// always applies, since what is left in Fix first is high.
-const VERDICTS: readonly VerdictRule[] = [
-  { verdict: Verdict.Clean, applies: ({ actions }) => actions.length === 0 },
-  { verdict: Verdict.NothingUrgent, applies: ({ fixFirst }) => fixFirst.length === 0 },
-  { verdict: Verdict.Critical, applies: ({ fixFirst }) => fixFirst.some(isCritical) },
-  { verdict: Verdict.High, applies: () => true },
-];
+// findings, nothing urgent with nothing to fix first, critical when an action to fix first is. Otherwise it is high,
+// since what is left in Fix first is high.
+const VERDICTS: readonly VerdictRule[] = Object.freeze([
+  { verdict: Verdict.Clean, applies: ({ actions }: VerdictLists) => actions.length === 0 },
+  { verdict: Verdict.NothingUrgent, applies: ({ fixFirst }: VerdictLists) => fixFirst.length === 0 },
+  { verdict: Verdict.Critical, applies: ({ fixFirst }: VerdictLists) => fixFirst.some(isCritical) },
+]);
 
 function verdictOf(lists: VerdictLists): Verdict {
-  return VERDICTS.find(({ applies }) => applies(lists))!.verdict; // the last rule always applies
+  return VERDICTS.find(({ applies }) => applies(lists))?.verdict ?? Verdict.High;
 }
 
 // So the verdict is never read as hiding a critical advisory it set aside. urgentSeverityOf puts every runtime
