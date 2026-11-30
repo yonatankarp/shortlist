@@ -47,32 +47,69 @@ const compareWays: WayOrder = (a, b) => WAY_ORDER.reduce((order, rule) => order 
 // The first of the ways in way order, the first given on a full tie; none when there are none.
 export const shortestWay = (ways: readonly Way[]): Way | undefined => ways.toSorted(compareWays)[0];
 
+type ListingOf = Pick<Listing, "direct" | "dev" | "wanted">;
+
 // One lockfile listing of an installed version: whether a direct listing resolves to it, whether it is development
-// only, and the ranges declared on edges into it.
-export type Listing = { readonly direct: boolean; readonly dev: boolean; readonly wanted: readonly string[] };
+// only, and the ranges declared on edges into it. Listing.of freezes it and a copy of its ranges.
+export class Listing {
+  readonly direct: boolean;
+  readonly dev: boolean;
+  readonly wanted: readonly string[];
+
+  private constructor({ direct, dev, wanted }: ListingOf) {
+    this.direct = direct;
+    this.dev = dev;
+    this.wanted = Object.freeze([...wanted]);
+  }
+
+  static of(listing: ListingOf): Listing {
+    return Object.freeze(new Listing(listing));
+  }
+}
+
+type InstalledVersionOf = Pick<InstalledVersion, "name" | "version" | "listings" | "ways">;
 
 // One installed name and version as a lockfile format reads it: each listing of it, and its shortest way in from each
-// direct dependency that reaches any of them.
-export type InstalledVersion = {
+// direct dependency that reaches any of them. InstalledVersion.of freezes it and copies of its lists.
+export class InstalledVersion {
   readonly name: string;
   readonly version: SemverVersion;
   readonly listings: readonly Listing[];
   readonly ways: readonly Way[];
-};
 
-// The Dependency of an installed version: direct when any listing is, development only when every one is, with every
-// declared range once. A direct one has no ways in. Its Path is its shortest way, and the others count as other ways.
-export function dependencyOf({ name, version, listings, ways }: InstalledVersion): Dependency {
-  const direct = listings.some((listing) => listing.direct);
-  const waysIn = direct ? [] : ways;
-  return Object.freeze({
-    name,
-    version,
-    direct,
-    dev: listings.every((listing) => listing.dev),
-    path: Object.freeze(shortestWay(waysIn)?.map((hop) => hop.name) ?? []),
-    otherWays: Math.max(0, waysIn.length - 1),
-    ways: Object.freeze([...waysIn]),
-    wanted: Object.freeze([...new Set(listings.flatMap((listing) => listing.wanted))]),
-  });
+  private constructor({ name, version, listings, ways }: InstalledVersionOf) {
+    this.name = name;
+    this.version = version;
+    this.listings = Object.freeze([...listings]);
+    this.ways = Object.freeze([...ways]);
+  }
+
+  static of(installed: InstalledVersionOf): InstalledVersion {
+    return Object.freeze(new InstalledVersion(installed));
+  }
+
+  get direct(): boolean {
+    return this.listings.some((listing) => listing.direct);
+  }
+
+  get dev(): boolean {
+    return this.listings.every((listing) => listing.dev);
+  }
+
+  // Every declared range once.
+  get wanted(): readonly string[] {
+    return Object.freeze([...new Set(this.listings.flatMap((listing) => listing.wanted))]);
+  }
+
+  // A direct one has no ways in.
+  get waysIn(): readonly Way[] {
+    return this.direct ? Object.freeze([]) : this.ways;
+  }
+
+  // Its Path is its shortest way in, and the others count as other ways.
+  get dependency(): Dependency {
+    const { name, version, direct, dev, waysIn, wanted } = this;
+    const path = Object.freeze(shortestWay(waysIn)?.map((hop) => hop.name) ?? []);
+    return Object.freeze({ name, version, direct, dev, path, otherWays: Math.max(0, waysIn.length - 1), ways: waysIn, wanted });
+  }
 }

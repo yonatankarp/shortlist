@@ -2,9 +2,9 @@ import type { Logger } from "../../../application/ports.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
 import { LockfileVersionFailure } from "../../../domain/failure.ts";
 import { type Dependency, type Hop, packageKey } from "../../../domain/finding.ts";
-import { dependencyOf, type Listing, LockfileContents, shortestWay, type Way } from "../../../domain/lockfile.ts";
+import { InstalledVersion, Listing, LockfileContents, shortestWay, type Way } from "../../../domain/lockfile.ts";
 import { type Skipped, skip, SkippedKind } from "../../../domain/skipped.ts";
-import { compareText, type SemverVersion, VersionKind } from "../../../domain/version-scheme.ts";
+import { compareText, type SemverVersion } from "../../../domain/version-scheme.ts";
 import { isRecord, parseJson } from "../json.ts";
 import { printable } from "../printable.ts";
 import { npmVersionScheme } from "./version-scheme.ts";
@@ -80,67 +80,124 @@ function installedAs(entry: PackageJson, name: string): Installed {
   const rule = SKIP_RULES.find((each) => each.applies(entry));
   if (rule) return { version: undefined, skipped: skip(rule.kind, name) };
   const raw = typeof entry.version === "string" ? entry.version : NO_VERSION;
-  const version = npmVersionScheme.parse(raw);
-  if (version.kind === VersionKind.Other) {
-    return { version: undefined, skipped: skip(SkippedKind.InvalidVersion, name, raw) };
-  }
-  return { version, skipped: undefined };
+  const version = npmVersionScheme.parse(raw).semver;
+  return { version, skipped: version ? undefined : skip(SkippedKind.InvalidVersion, name, raw) };
 }
 
-// Where a key puts an entry, which decides how it is read: the lists it requires from, the name it is installed
-// under, and how it is installed.
-type Place = {
-  readonly lists: readonly string[];
-  readonly nameAt: (key: string) => string;
-  readonly installed: (entry: PackageJson, name: string) => Installed;
-};
+const PlaceKind = { ProjectFolder: "project folder", InNodeModules: "in node_modules" } as const;
+type PlaceKind = (typeof PlaceKind)[keyof typeof PlaceKind];
+
+// Where a key puts an entry, which decides how it is read. Like a sealed class: one final class per kind, AnyPlace is
+// every one of them. Immutable: each final class's `of` freezes it.
+abstract class Place<K extends PlaceKind = PlaceKind> {
+  readonly kind: K;
+
+  protected constructor(kind: K) {
+    this.kind = kind;
+  }
+
+  abstract readonly lists: readonly string[]; // the dependency lists it requires from
+  abstract readonly listsDirect: boolean; // whether what it requires is a direct dependency
+
+  // The name an entry at `key` is installed under.
+  abstract nameAt(key: string): string;
+
+  abstract installed(entry: PackageJson, name: string): Installed;
+}
 
 // The root, a workspace member or a linked folder: a key outside node_modules. It lists what it requires as the root
 // does, and is walked through for paths, never checked itself.
-const PROJECT_FOLDER: Place = Object.freeze({
-  lists: ROOT_LISTS,
-  nameAt: (key: string) => key.slice(key.lastIndexOf("/") + 1),
-  installed: () => NOT_INSTALLED,
-});
+class ProjectFolder extends Place<typeof PlaceKind.ProjectFolder> {
+  private constructor() {
+    super(PlaceKind.ProjectFolder);
+  }
 
-const IN_NODE_MODULES: Place = Object.freeze({
-  lists: ENTRY_LISTS,
-  nameAt: (key: string) => key.slice(key.lastIndexOf(NODE_MODULES) + NODE_MODULES.length),
-  installed: installedAs,
-});
+  static of(): ProjectFolder {
+    return Object.freeze(new ProjectFolder());
+  }
 
-const inProjectFolder = (key: string): boolean => !key.includes(NODE_MODULES);
+  readonly lists = ROOT_LISTS;
+  readonly listsDirect = true;
 
-const placeOf = (key: string): Place => (inProjectFolder(key) ? PROJECT_FOLDER : IN_NODE_MODULES);
+  nameAt(key: string): string {
+    return key.slice(key.lastIndexOf("/") + 1);
+  }
 
-// One entry of `packages`: its key, its package name, the name it is installed under, what it requires, and how it
-// is installed. Only an entry with a version is checked; the others are walked through for paths.
-type Entry = {
+  installed(): Installed {
+    return NOT_INSTALLED;
+  }
+}
+
+// A package installed in a node_modules folder.
+class InNodeModules extends Place<typeof PlaceKind.InNodeModules> {
+  private constructor() {
+    super(PlaceKind.InNodeModules);
+  }
+
+  static of(): InNodeModules {
+    return Object.freeze(new InNodeModules());
+  }
+
+  readonly lists = ENTRY_LISTS;
+  readonly listsDirect = false;
+
+  nameAt(key: string): string {
+    return key.slice(key.lastIndexOf(NODE_MODULES) + NODE_MODULES.length);
+  }
+
+  installed(entry: PackageJson, name: string): Installed {
+    return installedAs(entry, name);
+  }
+}
+
+type AnyPlace = ProjectFolder | InNodeModules;
+
+const PROJECT_FOLDER = ProjectFolder.of();
+const IN_NODE_MODULES = InNodeModules.of();
+
+const placeOf = (key: string): AnyPlace => (key.includes(NODE_MODULES) ? IN_NODE_MODULES : PROJECT_FOLDER);
+
+// One entry of `packages`: its key, where that puts it, its package name, what it requires, and how it is installed.
+// Only an entry with a version is checked; the others are walked through for paths. Entry.of freezes it.
+class Entry {
   readonly key: string;
+  readonly place: AnyPlace;
   readonly name: string;
-  readonly installedName: string;
   readonly dev: boolean;
   readonly requires: Requires;
-} & Installed;
+  readonly version: SemverVersion | undefined;
+  readonly skipped: Skipped | undefined;
+
+  private constructor(key: string, json: PackageJson) {
+    this.key = key;
+    this.place = placeOf(key);
+    this.name = typeof json.name === "string" ? json.name : this.installedName; // an npm: alias, under its real name
+    this.dev = json.dev === true;
+    this.requires = requiresIn(json, this.place.lists);
+    const { version, skipped } = this.place.installed(json, this.name);
+    this.version = version;
+    this.skipped = skipped;
+  }
+
+  static of(key: string, json: PackageJson): Entry {
+    return Object.freeze(new Entry(key, json));
+  }
+
+  get installedName(): string {
+    return this.place.nameAt(this.key);
+  }
+}
 
 // An entry installed at a version from the registry.
 type Checked = Entry & { readonly version: SemverVersion };
 
 const isChecked = (entry: Entry): entry is Checked => entry.version !== undefined;
 
-function readEntry(key: string, entry: PackageJson): Entry {
-  const place = placeOf(key);
-  const installedName = place.nameAt(key);
-  const name = typeof entry.name === "string" ? entry.name : installedName; // an npm: alias is checked under its real name
-  const requires = requiresIn(entry, place.lists);
-  return Object.freeze({ key, name, installedName, dev: entry.dev === true, requires, ...place.installed(entry, name) });
-}
-
 // Every entry by key, the root first. A value that is not an object is no entry, but the root is always there.
 function readEntries(packages: PackageJson): ReadonlyMap<string, Entry> {
   const { [ROOT]: root, ...rest } = packages;
-  const others = Object.entries(rest).flatMap(([key, entry]) => (isRecord(entry) ? [readEntry(key, entry)] : []));
-  return new Map([readEntry(ROOT, isRecord(root) ? root : {}), ...others].map((entry) => [entry.key, entry]));
+  const others = Object.entries(rest).flatMap(([key, entry]) => (isRecord(entry) ? [Entry.of(key, entry)] : []));
+  return new Map([Entry.of(ROOT, isRecord(root) ? root : {}), ...others].map((entry) => [entry.key, entry]));
 }
 
 // The `packages` section of a lockfile npm 7 or later wrote. Anything else, JSON or not, is a lockfile it cannot read.
@@ -159,23 +216,6 @@ function parentOf(base: string): string {
 }
 
 const keyIn = (base: string, name: string): string => `${base === ROOT ? "" : `${base}/`}${NODE_MODULES}${name}`;
-
-// Every entry reachable from `root`, breadth first, each with the shortest chain of entries that reaches it; on a
-// tie the first by name order wins, because it is reached first.
-function shortestPaths(root: Entry, children: ReadonlyMap<string, readonly Entry[]>): Map<string, readonly Entry[]> {
-  const paths = new Map<string, readonly Entry[]>([[root.key, [root]]]);
-  const queue = [root];
-  for (const next of queue) {
-    const path = paths.get(next.key) ?? [];
-    // a parent's children have distinct keys, so none of them is reached twice from it
-    const unseen = (children.get(next.key) ?? []).filter((child) => !paths.has(child.key));
-    for (const child of unseen) {
-      paths.set(child.key, [...path, child]);
-      queue.push(child); // for...of reads the length each step, so it visits what is pushed
-    }
-  }
-  return paths;
-}
 
 // A chain of entries as a way in: each hop with the range its parent declares for it, the first with the range the
 // direct listing declares.
@@ -203,16 +243,14 @@ const shortestPerRoot = (reached: readonly Reached[]): Way[] =>
     .map((list) => shortestWay(list.map(({ way }) => way)))
     .filter(isWay);
 
-// The lockfile's entries as Node resolves them. Each entry's children are what it requires, resolved once and in name
-// order, so every walk takes them in the same order. Frozen; its maps are typed read-only, since freezing an object
-// does not reach a Map's contents.
+// The lockfile's entries as Node resolves them. Each entry's children are what it requires, resolved in name order, so
+// every walk takes them in the same order. Frozen; its map is typed read-only, since freezing an object does not reach
+// a Map's contents.
 class PackageTree {
   readonly #entries: ReadonlyMap<string, Entry>;
-  readonly #children: ReadonlyMap<string, readonly Entry[]>;
 
   private constructor(entries: ReadonlyMap<string, Entry>) {
     this.#entries = entries;
-    this.#children = new Map([...entries.values()].map((entry) => [entry.key, this.#childrenOf(entry)]));
     Object.freeze(this);
   }
 
@@ -232,7 +270,7 @@ class PackageTree {
     const listings = this.#listings(direct);
     const installed = new Map(this.#checked().map((entry) => [packageKey(entry), entry]));
     return [...installed].map(([id, { name, version }]) =>
-      dependencyOf({ name, version, listings: listings.get(id) ?? [], ways: ways.get(id) ?? [] }),
+      InstalledVersion.of({ name, version, listings: listings.get(id) ?? [], ways: ways.get(id) ?? [] }).dependency,
     );
   }
 
@@ -248,7 +286,7 @@ class PackageTree {
   }
 
   #edgesFrom(entry: Entry): Edge[] {
-    return (this.#children.get(entry.key) ?? []).map((to) => ({ to, range: entry.requires.get(to.installedName) }));
+    return this.#childrenOf(entry).map((to) => ({ to, range: entry.requires.get(to.installedName) }));
   }
 
   #checked(): Checked[] {
@@ -257,7 +295,7 @@ class PackageTree {
 
   // The direct dependencies: what each project folder lists, as it resolves it, the root first. The first listing wins.
   #directRanges(): DirectRanges {
-    const folders = [...this.#entries.values()].filter((entry) => inProjectFolder(entry.key));
+    const folders = [...this.#entries.values()].filter((entry) => entry.place.listsDirect);
     const byKey = Map.groupBy(
       folders.flatMap((folder) => this.#edgesFrom(folder)),
       ({ to }) => to.key,
@@ -276,7 +314,7 @@ class PackageTree {
   #listings(direct: DirectRanges): Map<string, Listing[]> {
     const wanted = this.#wantedRanges();
     const byVersion = Map.groupBy(this.#checked(), (entry) => packageKey(entry));
-    const listingOf = ({ key, dev }: Entry): Listing => ({ direct: direct.has(key), dev, wanted: wanted.get(key) ?? [] });
+    const listingOf = ({ key, dev }: Entry): Listing => Listing.of({ direct: direct.has(key), dev, wanted: wanted.get(key) ?? [] });
     return new Map([...byVersion].map(([id, copies]) => [id, copies.map(listingOf)]));
   }
 
@@ -295,9 +333,26 @@ class PackageTree {
       .toSorted((a, b) => compareText(a.name, b.name) || compareText(a.key, b.key));
   }
 
+  // Every entry reachable from `root`, breadth first, each with the shortest chain of entries that reaches it; on a
+  // tie the first by name order wins, because it is reached first.
+  #shortestPaths(root: Entry): Map<string, readonly Entry[]> {
+    const paths = new Map<string, readonly Entry[]>([[root.key, [root]]]);
+    const queue = [root];
+    for (const next of queue) {
+      const path = paths.get(next.key) ?? [];
+      // a parent's children have distinct keys, so none of them is reached twice from it
+      const unseen = this.#childrenOf(next).filter((child) => !paths.has(child.key));
+      for (const child of unseen) {
+        paths.set(child.key, [...path, child]);
+        queue.push(child); // for...of reads the length each step, so it visits what is pushed
+      }
+    }
+    return paths;
+  }
+
   // The shortest way in from `root` to each installed version it reaches.
   #reachedFrom(root: Entry, range: string | undefined): Reached[] {
-    return [...shortestPaths(root, this.#children).values()].flatMap((path) => {
+    return [...this.#shortestPaths(root).values()].flatMap((path) => {
       const entry = path.at(-1);
       if (!entry || !isChecked(entry)) return [];
       return [{ id: packageKey(entry), root: root.key, way: wayOf(path, range) }];
