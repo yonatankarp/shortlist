@@ -2,7 +2,6 @@
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import type {
   AdvisorySource,
-  DependencyAdvisories,
   ExploitedCatalog,
   IdGenerator,
   LockfileSource,
@@ -13,8 +12,10 @@ import type {
 } from "../src/application/ports.ts";
 import { ScanRunner } from "../src/application/scan-runner.ts";
 import { ScanService } from "../src/application/scan-service.ts";
+import { DependencyAdvisories } from "../src/domain/advisory-record.ts";
 import type { AdvisoryMatch, Hop } from "../src/domain/finding.ts";
 import type { Releases } from "../src/domain/change.ts";
+import { KnownExploited } from "../src/domain/known-exploited.ts";
 import { Dependency, LockfileContents } from "../src/domain/lockfile.ts";
 import { MAX_REGISTRY_NAMES } from "../src/domain/prioritize.ts";
 import type { RepoRef } from "../src/domain/repo-ref.ts";
@@ -59,7 +60,7 @@ export class FakeAdvisorySource implements AdvisorySource {
       typeof given === "function"
         ? given
         : (dependencies) =>
-            Promise.resolve(dependencies.map((dep) => ({ dependency: dep, advisories: given[`${dep.name}@${dep.version.value}`] ?? [], skipped: [] })));
+            Promise.resolve(dependencies.map((dep) => DependencyAdvisories.of({ dependency: dep, advisories: given[`${dep.name}@${dep.version.value}`] ?? [], skipped: [] })));
   }
 
   match(dependencies: readonly Dependency[]): Promise<readonly DependencyAdvisories[]> {
@@ -68,13 +69,13 @@ export class FakeAdvisorySource implements AdvisorySource {
 }
 
 export class FakeCatalog implements ExploitedCatalog {
-  readonly #answer: Answer<ReadonlySet<string>>;
+  readonly #answer: Answer<KnownExploited>;
 
-  constructor(given: string[] | (() => Promise<ReadonlySet<string>>) = []) {
-    this.#answer = Array.isArray(given) ? new Set(given) : given;
+  constructor(given: string[] | (() => Promise<KnownExploited>) = []) {
+    this.#answer = Array.isArray(given) ? KnownExploited.of(given) : given;
   }
 
-  load(): Promise<ReadonlySet<string>> {
+  load(): Promise<KnownExploited> {
     return answer(this.#answer);
   }
 }

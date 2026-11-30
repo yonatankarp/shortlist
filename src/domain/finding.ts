@@ -1,3 +1,4 @@
+import type { KnownExploited } from "./known-exploited.ts";
 import type { Dependency } from "./lockfile.ts";
 import type { Severity } from "./severity.ts";
 import type { SemverVersion, VersionScheme } from "./version-scheme.ts";
@@ -26,17 +27,46 @@ export type Advisory = {
   readonly malicious: boolean; // a malicious-package record, decided by the adapter from the source's own format
 };
 
+type AdvisoryMatchOf = Pick<AdvisoryMatch, "id" | "cveAliases" | "cweIds" | "summary" | "severity" | "malicious" | "ranges">;
+
 // An advisory as its source lists it, with its ranges for one package. Whether it is exploited is the catalog's to say.
-export type AdvisoryMatch = Omit<Advisory, "exploited"> & { readonly ranges: readonly AffectedRange[] };
+// AdvisoryMatch.of freezes it and copies of its lists.
+export class AdvisoryMatch {
+  readonly id: string;
+  readonly cveAliases: readonly string[];
+  readonly cweIds: readonly string[];
+  readonly summary: string;
+  readonly severity: Severity;
+  readonly malicious: boolean;
+  readonly ranges: readonly AffectedRange[];
+
+  private constructor({ id, cveAliases, cweIds, summary, severity, malicious, ranges }: AdvisoryMatchOf) {
+    this.id = id;
+    this.cveAliases = Object.freeze([...cveAliases]);
+    this.cweIds = Object.freeze([...cweIds]);
+    this.summary = summary;
+    this.severity = severity;
+    this.malicious = malicious;
+    this.ranges = Object.freeze([...ranges]);
+  }
+
+  static of(match: AdvisoryMatchOf): AdvisoryMatch {
+    return Object.freeze(new AdvisoryMatch(match));
+  }
+}
+
+// Where a range starts: at its introduced version, or, without one, at the first version.
+export type RangeStart = { readonly introduced?: SemverVersion };
 
 // A range ends before a fixed version, at a last affected version, or not at all; never at both.
-type RangeBounds = { readonly introduced?: SemverVersion } & (
+export type RangeEnd =
   | { readonly fixed: SemverVersion; readonly lastAffected?: never }
   | { readonly lastAffected: SemverVersion; readonly fixed?: never }
-  | { readonly fixed?: never; readonly lastAffected?: never }
-);
+  | { readonly fixed?: never; readonly lastAffected?: never };
 
-// The versions of one package an advisory affects.
+type RangeBounds = RangeStart & RangeEnd;
+
+// The versions of one package an advisory affects. AffectedRange.of freezes it.
 export class AffectedRange {
   readonly introduced: SemverVersion | undefined; // affected; none means from the first version
   readonly fixed: SemverVersion | undefined; // the first version no longer affected
@@ -49,7 +79,7 @@ export class AffectedRange {
   }
 
   static of(bounds: RangeBounds): AffectedRange {
-    return new AffectedRange(bounds);
+    return Object.freeze(new AffectedRange(bounds));
   }
 
   contains(version: SemverVersion, scheme: VersionScheme): boolean {
@@ -100,7 +130,7 @@ export class Finding {
   static affecting(
     dependency: Dependency,
     { ranges, ...advisory }: AdvisoryMatch,
-    exploited: ReadonlySet<string>,
+    exploited: KnownExploited,
     scheme: VersionScheme,
   ): Finding | undefined {
     if (!affects(ranges, dependency.version, scheme)) return undefined;
