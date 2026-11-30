@@ -99,7 +99,8 @@ export class ScanRunner {
   // What the lockfile skipped comes before what the advisories did.
   #report(ranked: Ranked, lockfile: LockfileContents, { skipped }: Checked, releases: Releases): ScanReport {
     const { packagesChecked } = lockfile;
-    return reportOf(ranked, packagesChecked, [...lockfile.skipped, ...skipped], this.#options.scheme, releases);
+    const { scheme, maxRegistryNames } = this.#options;
+    return reportOf(ranked, packagesChecked, [...lockfile.skipped, ...skipped], scheme, releases, maxRegistryNames);
   }
 
   // The model's lines when it is asked and they hold; else the plan's own words.

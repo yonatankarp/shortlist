@@ -78,32 +78,41 @@ export const MAX_REGISTRY_NAMES = 150;
 
 // The names a scan asks the registry for, at most `max`: those the urgent changes need first, then the can-wait
 // changes'. A package whose names fall past the cap is its own change.
-export function registryNamesOf({ fixFirst, canWait }: Ranked, scheme: VersionScheme, max: number): readonly string[] {
-  const needed = new Set([...registryNames(fixFirst, scheme), ...registryNames(canWait, scheme)]);
-  return Object.freeze([...needed].slice(0, max));
+export function registryNamesOf(ranked: Ranked, scheme: VersionScheme, max: number): readonly string[] {
+  return Object.freeze(neededNamesOf(ranked, scheme).slice(0, max));
+}
+
+// Every name the changes need, the urgent changes' first, each once.
+function neededNamesOf({ fixFirst, canWait }: Ranked, scheme: VersionScheme): readonly string[] {
+  return [...new Set([...registryNames(fixFirst, scheme), ...registryNames(canWait, scheme)])];
 }
 
 // The review of ranked actions: their changes, and what the scan checked and skipped. An empty `releases` means
-// the registry couldn't be read, so every nested action a refresh does not fix is a package change.
+// the registry couldn't be read, so every nested action a refresh does not fix is a package change. `maxRegistryNames`
+// is the cap the registry was asked under: a change that names its package only because of it is counted.
 export function reportOf(
-  { fixFirst, canWait }: Ranked,
+  ranked: Ranked,
   packagesChecked: number,
   skipped: readonly Skipped[],
   scheme: VersionScheme,
   releases: Releases,
+  maxRegistryNames: number,
 ): ScanReport {
+  const { fixFirst, canWait } = ranked;
+  const pastCap = new Set(neededNamesOf(ranked, scheme).slice(maxRegistryNames));
   return ScanReport.of({
     fixFirst,
     canWait,
-    changes: planChanges(fixFirst, Urgency.FixFirst, releases, scheme),
-    canWaitChanges: planChanges(canWait, Urgency.CanWait, releases, scheme),
+    changes: planChanges(fixFirst, Urgency.FixFirst, releases, scheme, pastCap),
+    canWaitChanges: planChanges(canWait, Urgency.CanWait, releases, scheme, pastCap),
     packagesChecked,
     skipped,
+    maxRegistryNames,
   });
 }
 
-// Ranks the findings and reviews them at once, for a caller that has the releases up front. An empty `releases`
-// means the registry couldn't be read, as for reportOf.
+// Ranks the findings and reviews them at once, for a caller that has the releases up front, under the default cap. An
+// empty `releases` means the registry couldn't be read, as for reportOf.
 export function prioritize(
   findings: readonly Finding[],
   packagesChecked: number,
@@ -111,5 +120,5 @@ export function prioritize(
   scheme: VersionScheme,
   releases: Releases,
 ): ScanReport {
-  return reportOf(rankActions(findings, scheme), packagesChecked, skipped, scheme, releases);
+  return reportOf(rankActions(findings, scheme), packagesChecked, skipped, scheme, releases, MAX_REGISTRY_NAMES);
 }

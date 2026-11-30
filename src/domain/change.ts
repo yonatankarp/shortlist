@@ -48,14 +48,15 @@ const STANDING: Readonly<Record<Difficulty, Standing>> = {
 // An action a change fixes, with the paths in it covers; none for a direct package.
 export type ChangeItem = { readonly action: RemediationAction; readonly paths: readonly (readonly string[])[] };
 
-// What a change holds before it is judged: what it changes, as a key, the package it changes, if any, and the actions
-// it fixes in rank order.
+// What a change holds before it is judged: what it changes, as a key, the package it changes, if any, the actions
+// it fixes in rank order, and whether it names the package itself only because the registry cap left out a name.
 type ChangeFields = {
   readonly key: string;
   readonly name?: string;
   readonly from?: SemverVersion;
   readonly to?: SemverVersion;
   readonly items: readonly ChangeItem[];
+  readonly pastCap: boolean;
 };
 
 // What the customer changes to fix one or more Fix first actions. Like a sealed class: one final class per kind,
@@ -67,18 +68,22 @@ export abstract class Change<K extends ChangeKind = ChangeKind> {
   readonly from: SemverVersion | undefined;
   readonly to: SemverVersion | undefined;
   readonly items: readonly ChangeItem[]; // in rank order
+  // Names the package itself because every way it covers needed a name the registry was not asked for, past the cap.
+  readonly pastCap: boolean;
   readonly #scheme: VersionScheme;
   readonly #urgency: Urgency;
 
   // The final classes add no fields, so the change is whole, and frozen, when this returns. It stores only what it is
   // given and calls nothing a final class overrides: difficulty and group ask each kind when they are read.
-  protected constructor(kind: K, { key, name, from, to, items }: ChangeFields, scheme: VersionScheme, urgency: Urgency) {
+  protected constructor(kind: K, fields: ChangeFields, scheme: VersionScheme, urgency: Urgency) {
+    const { key, name, from, to, items, pastCap } = fields;
     this.kind = kind;
     this.key = key;
     this.name = name;
     this.from = from;
     this.to = to;
     this.items = items;
+    this.pastCap = pastCap;
     this.#scheme = scheme;
     this.#urgency = urgency;
     Object.freeze(this);
@@ -204,6 +209,8 @@ const namesOf = (way: readonly Hop[]): string[] => way.map(({ name }) => name);
 const isRefresh = ({ to, wanted }: RemediationAction, scheme: VersionScheme): boolean =>
   to !== undefined && wanted.length > 0 && wanted.every((range) => scheme.satisfies(to, range) === InRange.Yes);
 
+const NO_NAMES: ReadonlySet<string> = new Set();
+
 // The names whose releases the changes need: those on the ways of indirect actions a refresh does not fix.
 export function registryNames(actions: readonly RemediationAction[], scheme: VersionScheme): string[] {
   const climbing = actions.filter((action) => action.to && !action.direct && !isRefresh(action, scheme));
@@ -211,7 +218,7 @@ export function registryNames(actions: readonly RemediationAction[], scheme: Ver
 }
 
 // Where a walk up a way ends: see Climber.climb.
-const ClimbKind = { Refresh: "refresh", Update: "update", None: "none", Unknown: "unknown" } as const;
+const ClimbKind = { Refresh: "refresh", Update: "update", None: "none", Unknown: "unknown", PastCap: "past cap" } as const;
 type ClimbKind = (typeof ClimbKind)[keyof typeof ClimbKind];
 
 // Like a sealed class, as Change is: one final class per kind, and AnyClimb is every one of them. Made only by
@@ -271,12 +278,34 @@ class UnknownClimb extends Climb<typeof ClimbKind.Unknown> {
   }
 }
 
-// Every kind of climb. A switch over it whose default takes `never` stops compiling when a kind is added.
-type AnyClimb = RefreshClimb | UpdateClimb | NoneClimb | UnknownClimb;
+// The walk cannot tell only because it needed a name the registry was not asked for, past the cap.
+class PastCapClimb extends Climb<typeof ClimbKind.PastCap> {
+  private constructor() {
+    super(ClimbKind.PastCap);
+  }
 
-// Whether a release of a way's direct dependency brings the fix: yes, no, or unknown when the walk cannot tell.
-const BringsFix = { Yes: "yes", No: "no", Unknown: "unknown" } as const;
+  static of(): PastCapClimb {
+    return Object.freeze(new PastCapClimb());
+  }
+}
+
+// Every kind of climb. A switch over it whose default takes `never` stops compiling when a kind is added.
+type AnyClimb = RefreshClimb | UpdateClimb | NoneClimb | UnknownClimb | PastCapClimb;
+
+// Whether a release of a way's direct dependency brings the fix: yes, no, unknown when the walk cannot tell, or past
+// the cap when it cannot tell only because a name it needed was not asked for.
+const BringsFix = { Yes: "yes", No: "no", Unknown: "unknown", PastCap: "past cap" } as const;
 type BringsFix = (typeof BringsFix)[keyof typeof BringsFix];
+
+// How a walk that found no release bringing the fix ends, by what its releases answered.
+type UnsureEnd = { readonly answer: BringsFix; readonly climb: () => AnyClimb };
+
+// The first of these that some release answered, else no release brings the fix: a release the walk could not tell
+// for makes it unknown before one it could not tell for only because of the cap.
+const UNSURE_ENDS: readonly UnsureEnd[] = [
+  { answer: BringsFix.Unknown, climb: UnknownClimb.of },
+  { answer: BringsFix.PastCap, climb: PastCapClimb.of },
+];
 
 // Where a walk up a way starts: the installed version of the way's direct dependency, and every release of it.
 type Start = { readonly installed: SemverVersion; readonly listed: readonly Release[] };
@@ -286,30 +315,45 @@ type Start = { readonly installed: SemverVersion; readonly listed: readonly Rele
 class Climber {
   readonly #releases: Releases;
   readonly #scheme: VersionScheme;
+  readonly #pastCap: ReadonlySet<string>;
   readonly #highest = new Map<string, Release | undefined>();
 
-  constructor(releases: Releases, scheme: VersionScheme) {
+  constructor(releases: Releases, scheme: VersionScheme, pastCap: ReadonlySet<string>) {
     this.#releases = releases;
     this.#scheme = scheme;
+    this.#pastCap = pastCap;
   }
 
   // A refresh when the range its parent declares already admits `target`. Otherwise the first stable release of the
   // way's direct dependency, from its installed version up, that brings at least `target` or no longer pulls the
   // package in: a refresh when it is the installed one, an update to it otherwise, none when no release does, and
-  // unknown when the walk cannot tell.
+  // unknown when the walk cannot tell, and past the cap when it cannot tell only because of the cap.
   // A release it cannot tell for is passed over: a later one that surely brings the fix is still the right advice.
   climb(way: readonly Hop[], target: SemverVersion): AnyClimb {
     if (this.#isRefreshAlready(way, target)) return RefreshClimb.of();
     const start = this.#startOf(way);
-    if (!start) return UnknownClimb.of();
+    if (!start) return this.#withoutStart(way);
     const below = way.slice(1);
     const candidates = this.#candidatesAbove(start.installed, start.listed);
     const fixing = candidates.find((release) => this.#bringsFix(release, below, target) === BringsFix.Yes);
     if (fixing) {
       return this.#isInstalled(fixing, start.installed) ? RefreshClimb.of() : UpdateClimb.of(fixing.version);
     }
-    const unsure = candidates.some((release) => this.#bringsFix(release, below, target) === BringsFix.Unknown);
-    return unsure ? UnknownClimb.of() : NoneClimb.of();
+    const answers = candidates.map((release) => this.#bringsFix(release, below, target));
+    return (UNSURE_ENDS.find(({ answer }) => answers.includes(answer))?.climb ?? NoneClimb.of)();
+  }
+
+  // A walk that cannot start: past the cap when only the direct dependency's releases are missing, and it was not
+  // asked for because of the cap; else unknown.
+  #withoutStart(way: readonly Hop[]): AnyClimb {
+    const [top] = way;
+    const onlyPastCap = top?.version !== undefined && this.#canWalk(way) && this.#isPastCap(top.name);
+    return onlyPastCap ? PastCapClimb.of() : UnknownClimb.of();
+  }
+
+  // The registry was not asked for the name, because of the cap.
+  #isPastCap(name: string): boolean {
+    return this.#pastCap.has(name) && !this.#releases.has(name);
   }
 
   // The range the package's own parent declares already admits the target.
@@ -356,7 +400,7 @@ class Climber {
     const range = parent.dependencies[hop.name];
     if (range === undefined) return BringsFix.Yes; // no longer pulled in
     const resolved = this.#highestIn(hop.name, range);
-    if (!resolved) return BringsFix.Unknown;
+    if (!resolved) return this.#isPastCap(hop.name) ? BringsFix.PastCap : BringsFix.Unknown;
     if (rest.length > 0) return this.#bringsFix(resolved, rest, target);
     return this.#scheme.compare(resolved.version, target) >= 0 ? BringsFix.Yes : BringsFix.No;
   }
@@ -382,14 +426,14 @@ class Climber {
 }
 
 // One action's share of a change: the change it needs, keyed by what that change touches, and the paths in it
-// the change covers.
+// the change covers. Past the cap only when its walk could not tell only because of the cap.
 type Share = Omit<ChangeFields, "items"> & {
   readonly make: MakeChange;
   readonly paths: string[][];
 };
 type MakeChange = (fields: ChangeFields, scheme: VersionScheme, urgency: Urgency) => AnyChange;
 
-const refresh = (paths: string[][]): Share => ({ key: "refresh", make: RefreshChange.of, paths });
+const refresh = (paths: string[][]): Share => ({ key: "refresh", make: RefreshChange.of, paths, pastCap: false });
 
 const update = (name: string, from: SemverVersion | undefined, to: SemverVersion, paths: string[][]): Share => ({
   key: `update ${name}`,
@@ -398,6 +442,7 @@ const update = (name: string, from: SemverVersion | undefined, to: SemverVersion
   ...(from && { from }),
   to,
   paths,
+  pastCap: false,
 });
 
 const override = ({ name, from }: RemediationAction, to: SemverVersion, paths: string[][]): Share => ({
@@ -407,17 +452,19 @@ const override = ({ name, from }: RemediationAction, to: SemverVersion, paths: s
   from,
   to,
   paths,
+  pastCap: false,
 });
 
 // A package change: to remove or replace it, or its own update when the walk could not tell; a nested package with no
 // fix under it rides along.
-const packageShare = ({ name, from, to }: RemediationAction, paths: string[][]): Share => ({
+const packageShare = ({ name, from, to }: RemediationAction, paths: string[][], pastCap = false): Share => ({
   key: `package ${packageKey({ name, version: from })}`,
   make: PackageChange.of,
   name,
   from,
   ...(to && { to }),
   paths,
+  pastCap,
 });
 
 // The change that fixes `action` on one way in, from what npm's resolution of that way can do.
@@ -433,6 +480,8 @@ function changeFor(
   switch (climbed.kind) {
     case ClimbKind.Unknown:
       return packageShare(action, paths);
+    case ClimbKind.PastCap:
+      return packageShare(action, paths, true);
     case ClimbKind.Refresh:
       return refresh(paths);
     case ClimbKind.Update:
@@ -464,12 +513,14 @@ function sharesOf(
 }
 
 // A change taking shape: the shares with one key, merged.
-type Draft = Omit<Share, "paths" | "to"> & {
+type Draft = Omit<Share, "paths" | "to" | "pastCap"> & {
   to?: SemverVersion;
+  pastCap: boolean;
   readonly items: Map<RemediationAction, string[][]>;
 };
 
-// Adds a share to the draft of its key, in first-seen order: the highest target wins, and the paths add up.
+// Adds a share to the draft of its key, in first-seen order: the highest target wins, the paths add up, and it stays
+// past the cap only while every share is.
 function addShare(
   drafts: Map<string, Draft>,
   { paths, ...share }: Share,
@@ -478,6 +529,7 @@ function addShare(
 ): void {
   const known: Draft = drafts.get(share.key) ?? { ...share, items: new Map() };
   if (share.to && (!known.to || scheme.compare(share.to, known.to) > 0)) known.to = share.to;
+  known.pastCap = known.pastCap && share.pastCap;
   known.items.set(action, [...(known.items.get(action) ?? []), ...paths]);
   drafts.set(share.key, known);
 }
@@ -497,14 +549,16 @@ function changeOf(
 
 // The changes that fix the given actions, each in the rank order of its top action: for Fix first, Do now first, then
 // This week; for Can wait, all of them Can wait. Changes are keyed by what they change, so updates of one direct
-// dependency merge, the highest target winning.
+// dependency merge, the highest target winning. `pastCap` holds the names the registry was not asked for because of
+// the cap.
 export function planChanges(
   actions: readonly RemediationAction[],
   urgency: Urgency,
   releases: Releases,
   scheme: VersionScheme,
+  pastCap: ReadonlySet<string> = NO_NAMES,
 ): AnyChange[] {
-  const climber = new Climber(releases, scheme);
+  const climber = new Climber(releases, scheme, pastCap);
   const drafts = new Map<string, Draft>();
   for (const action of actions) {
     for (const share of sharesOf(action, actions, climber, scheme)) addShare(drafts, share, action, scheme);

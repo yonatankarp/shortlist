@@ -19,6 +19,7 @@ type ScanReportOf = {
   readonly canWaitChanges: readonly AnyChange[]; // what fixes Can wait
   readonly packagesChecked: number; // distinct name and version pairs read from the lockfile
   readonly skipped: readonly Skipped[];
+  readonly maxRegistryNames: number; // the cap the registry was asked under
 };
 
 // What a verdict is worked out from: every action, and those to fix first.
@@ -61,6 +62,7 @@ export class ScanReport {
   readonly canWaitChanges: readonly AnyChange[];
   readonly packagesChecked: number;
   readonly skipped: readonly Skipped[];
+  readonly maxRegistryNames: number;
 
   private constructor(report: ScanReportOf) {
     this.fixFirst = report.fixFirst;
@@ -69,6 +71,7 @@ export class ScanReport {
     this.canWaitChanges = report.canWaitChanges;
     this.packagesChecked = report.packagesChecked;
     this.skipped = report.skipped;
+    this.maxRegistryNames = report.maxRegistryNames;
   }
 
   get verdict(): Verdict {
@@ -78,6 +81,11 @@ export class ScanReport {
   // Distinct critical advisories in Can wait; 0 when the verdict is critical.
   get criticalWaiting(): number {
     return criticalWaitingIn(this.canWait, this.verdict);
+  }
+
+  // How many changes, in both lists, name the package itself only because the cap left out a name their way needed.
+  get changesPastCap(): number {
+    return [...this.changes, ...this.canWaitChanges].filter(({ pastCap }) => pastCap).length;
   }
 
   // Fix first, then Can wait, frozen like the lists it joins.
