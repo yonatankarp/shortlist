@@ -15,8 +15,9 @@ import {
   setup,
 } from "../../test/application-support.ts";
 import { v } from "../../test/domain-support.ts";
+import { DependencyAdvisories } from "../domain/advisory-record.ts";
 import { DataSource, FailureKind, SourceUnavailableFailure } from "../domain/failure.ts";
-import { type AdvisoryMatch, AffectedRange } from "../domain/finding.ts";
+import { AdvisoryMatch, AffectedRange } from "../domain/finding.ts";
 import { LockfileContents } from "../domain/lockfile.ts";
 import { RepoRef } from "../domain/repo-ref.ts";
 import { type AnyScan, ScanKind, type ScanStep, STEPS } from "../domain/scan.ts";
@@ -30,7 +31,7 @@ const EXPRESS = RepoRef.of("expressjs", "express");
 const KOA = RepoRef.of("koajs", "koa");
 
 const LODASH = dependency("lodash", "4.17.15");
-const LODASH_ADVISORY: AdvisoryMatch = {
+const LODASH_ADVISORY = AdvisoryMatch.of({
   id: "GHSA-35jh-r3h4-6jhm",
   cveAliases: ["CVE-2021-23337"],
   cweIds: [],
@@ -38,10 +39,10 @@ const LODASH_ADVISORY: AdvisoryMatch = {
   severity: Severity.High,
   malicious: false,
   ranges: [AffectedRange.of({ fixed: v("4.17.21") })],
-};
+});
 
 function advisory(id: string, cveAliases: string[] = []): AdvisoryMatch {
-  return { id, cveAliases, cweIds: [], summary: id, severity: Severity.Moderate, malicious: false, ranges: [AffectedRange.of({ fixed: v("99.0.0") })] };
+  return AdvisoryMatch.of({ id, cveAliases, cweIds: [], summary: id, severity: Severity.Moderate, malicious: false, ranges: [AffectedRange.of({ fixed: v("99.0.0") })] });
 }
 
 // Every state saved for the first scan, from before it starts.
@@ -115,7 +116,7 @@ const BSON = dependency("bson", "1.0.9", {
   ],
   wanted: ["~1.0.4"],
 });
-const BSON_ADVISORY: AdvisoryMatch = { ...advisory("GHSA-bson"), severity: Severity.Critical, ranges: [AffectedRange.of({ fixed: v("1.1.4") })] };
+const BSON_ADVISORY = AdvisoryMatch.of({ ...advisory("GHSA-bson"), severity: Severity.Critical, ranges: [AffectedRange.of({ fixed: v("1.1.4") })] });
 const release = (version: string, dependencies: Record<string, string> = {}) => ({ version: v(version), dependencies });
 const MONGODB_RELEASES = new Map([
   ["mongodb", [release("3.1.1", { "mongodb-core": "3.1.0" }), release("3.1.13", { "mongodb-core": "3.1.11" })]],
@@ -146,7 +147,7 @@ describe("Requirement: Registry lookups are bounded", () => {
     const nested = (name: string, parent: string) =>
       dependency(name, "1.0.0", { direct: false, ways: [[{ name: parent, version: v("1.0.0"), range: "^1.0.0" }, { name, version: v("1.0.0"), range: "1.0.0" }]], wanted: ["1.0.0"] });
     const waiting = Array.from({ length: 3 }, (_, index) => nested(`wait-${index}`, `parent-${index}`));
-    const matches = Object.fromEntries([["urgent@1.0.0", [{ ...advisory("GHSA-urgent"), severity: Severity.High }]], ...waiting.map(({ name }) => [`${name}@1.0.0`, [advisory(`GHSA-${name}`)]])]);
+    const matches = Object.fromEntries([["urgent@1.0.0", [AdvisoryMatch.of({ ...advisory("GHSA-urgent"), severity: Severity.High })]], ...waiting.map(({ name }) => [`${name}@1.0.0`, [advisory(`GHSA-${name}`)]])]);
     const registry = new FakeRegistry();
     const { service } = setup({ lockfiles: new FakeLockfileSource(lockfile(...waiting, nested("urgent", "app"))), advisories: new FakeAdvisorySource(matches), registry, maxRegistryNames: 3 });
     const scan = await completed(service, service.start(EXPRESS).scan.id.value);
@@ -173,7 +174,7 @@ describe("Requirement: Whatever is skipped is logged and explained", () => {
     const advisoriesSkipped = [{ id: "GHSA-gone", kind: SkippedKind.Withdrawn }];
     const { service } = setup({
       lockfiles: new FakeLockfileSource(LockfileContents.of({ dependencies: [dependency("a", "1.0.0"), dependency("b", "1.0.0")], skipped: lockfileSkipped })),
-      advisories: new FakeAdvisorySource((dependencies) => Promise.resolve(dependencies.map((dep) => ({ dependency: dep, advisories: [], skipped: advisoriesSkipped })))),
+      advisories: new FakeAdvisorySource((dependencies) => Promise.resolve(dependencies.map((dep) => DependencyAdvisories.of({ dependency: dep, advisories: [], skipped: advisoriesSkipped })))),
     });
     const { report } = await completed(service, service.start(EXPRESS).scan.id.value);
     assert.deepEqual(report.skipped, [...lockfileSkipped, skip(SkippedKind.Withdrawn, "GHSA-gone")]);
@@ -183,7 +184,7 @@ describe("Requirement: Whatever is skipped is logged and explained", () => {
 
 describe("Requirement: Not affecting is a checked answer, not a skip", () => {
   test("Scenario: Advisory that does not affect this version", async () => {
-    const elsewhere = { ...advisory("GHSA-only-5x"), ranges: [AffectedRange.of({ introduced: v("5.0.0") })] };
+    const elsewhere = AdvisoryMatch.of({ ...advisory("GHSA-only-5x"), ranges: [AffectedRange.of({ introduced: v("5.0.0") })] });
     const partly = advisory("GHSA-partly");
     const skipped = [
       { id: "GHSA-gone", kind: SkippedKind.Withdrawn },
@@ -191,7 +192,7 @@ describe("Requirement: Not affecting is a checked answer, not a skip", () => {
     ];
     const { service } = setup({
       lockfiles: new FakeLockfileSource(lockfile(LODASH)),
-      advisories: new FakeAdvisorySource((dependencies) => Promise.resolve(dependencies.map((dep) => ({ dependency: dep, advisories: [elsewhere, partly], skipped })))),
+      advisories: new FakeAdvisorySource((dependencies) => Promise.resolve(dependencies.map((dep) => DependencyAdvisories.of({ dependency: dep, advisories: [elsewhere, partly], skipped })))),
     });
     const scan = await completed(service, service.start(EXPRESS).scan.id.value);
     assert.deepEqual(scan.report.actions[0]?.advisoriesResolved.map(({ id }) => id), ["GHSA-partly"]);
@@ -245,7 +246,7 @@ describe("Requirement: A model may reword the plan", () => {
 
 describe("Requirement: A malicious or clean report keeps the plan's own words", () => {
   test("Scenario: Malicious or clean report", async () => {
-    const mal = { ...advisory("MAL-2025-1"), severity: Severity.Unrated, malicious: true, ranges: [AffectedRange.of({})] };
+    const mal = AdvisoryMatch.of({ ...advisory("MAL-2025-1"), severity: Severity.Unrated, malicious: true, ranges: [AffectedRange.of({})] });
     const malicious = { lockfiles: new FakeLockfileSource(lockfile(LODASH)), advisories: new FakeAdvisorySource({ "lodash@4.17.15": [mal] }) };
     for (const given of [malicious, {}]) {
       const summarizer = new FakeSummarizer(() => Promise.resolve(GROUNDED));

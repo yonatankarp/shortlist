@@ -1,5 +1,7 @@
+import type { DependencyAdvisories } from "../domain/advisory-record.ts";
 import type { Releases } from "../domain/change.ts";
 import { Finding } from "../domain/finding.ts";
+import type { KnownExploited } from "../domain/known-exploited.ts";
 import type { LockfileContents } from "../domain/lockfile.ts";
 import { type Ranked, rankActions, registryNamesOf, reportOf } from "../domain/prioritize.ts";
 import type { OpenScan, QueuedScan, RunningScan } from "../domain/scan.ts";
@@ -10,7 +12,6 @@ import { Summary, type SummaryLimits } from "../domain/summary.ts";
 import type { VersionScheme } from "../domain/version-scheme.ts";
 import type {
   AdvisorySource,
-  DependencyAdvisories,
   ExploitedCatalog,
   LockfileSource,
   Logger,
@@ -75,7 +76,7 @@ export class ScanRunner {
     return scan;
   }
 
-  #checked(matched: readonly DependencyAdvisories[], exploited: ReadonlySet<string>): Checked {
+  #checked(matched: readonly DependencyAdvisories[], exploited: KnownExploited): Checked {
     const { scheme } = this.#options;
     const findings = matched.flatMap(({ dependency, advisories }) =>
       advisories.flatMap((advisory) => Finding.affecting(dependency, advisory, exploited, scheme) ?? []),

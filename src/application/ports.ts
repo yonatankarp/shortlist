@@ -1,23 +1,17 @@
 // The ports the use cases need, one per external capability. Adapters implement them; tests fake them.
-import type { AdvisoryMatch } from "../domain/finding.ts";
+import type { DependencyAdvisories } from "../domain/advisory-record.ts";
 import type { Releases } from "../domain/change.ts";
+import type { KnownExploited } from "../domain/known-exploited.ts";
 import type { Dependency, LockfileContents } from "../domain/lockfile.ts";
 import type { RepoRef } from "../domain/repo-ref.ts";
 import type { AnyScan, OpenScan } from "../domain/scan.ts";
 import type { ScanId } from "../domain/scan-id.ts";
 import type { ScanReport } from "../domain/scan-report.ts";
-import type { SkippedAdvisory } from "../domain/skipped.ts";
 
 // Reads the repository's lockfile from its default branch. Throws ScanFailure for every case the customer can act on.
 export interface LockfileSource {
   read(repo: RepoRef): Promise<LockfileContents>;
 }
-
-export type DependencyAdvisories = {
-  readonly dependency: Dependency;
-  readonly advisories: readonly AdvisoryMatch[];
-  readonly skipped: readonly SkippedAdvisory[];
-};
 
 // Returns one entry per dependency given, in the same order.
 export interface AdvisorySource {
@@ -26,7 +20,7 @@ export interface AdvisorySource {
 
 // The CVE ids listed as known exploited.
 export interface ExploitedCatalog {
-  load(): Promise<ReadonlySet<string>>;
+  load(): Promise<KnownExploited>;
 }
 
 // What the package registry lists for each name: the changes need the versions the lockfile does not hold. A name it
