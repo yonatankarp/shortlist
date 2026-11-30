@@ -427,11 +427,11 @@ Can wait actions SHALL be grouped into changes by the same rules as Fix first, i
 - **THEN** there is one can-wait change, and the headline reads "Nothing urgent: 1 update can wait"
 
 ### Requirement: Registry lookups are bounded
-A scan SHALL ask the registry for at most 150 names: those the urgent changes need first, then those the can-wait changes need. A package whose names fall past the cap SHALL be its own change; the scan SHALL go on.
+A scan SHALL ask the registry for at most `MAX_REGISTRY_NAMES` names, a server setting that defaults to 150: those the urgent changes need first, then those the can-wait changes need. A package whose names fall past the cap SHALL be its own change; the scan SHALL go on. The review SHALL count the changes that name the package itself only because their upgrade path needed a name past the cap, apart from those that do so because the registry could not be read or because no release of the direct dependency brings the fix.
 
 #### Scenario: Past the cap
-- **WHEN** a scan's changes need more than 150 names
-- **THEN** the registry is asked for 150, the urgent changes' names first, and the scan completes
+- **WHEN** a scan's changes need more names than `MAX_REGISTRY_NAMES`
+- **THEN** the registry is asked for that many, the urgent changes' names first, the scan completes, and the review counts the changes that name the package itself because of the cap
 
 ### Requirement: A row stays on one line
 Each change SHALL carry a short form of its reason, such as "Critical", "Malicious" or "Dev only", and a tone for its dot: critical for malicious and exploited, moderate for unrated, otherwise its severity. A change takes these from its highest-ranked action. On a phone, a change row SHALL show only the dot and the short difficulty, "Code changes" for "May need code changes". Screen readers SHALL always hear the long forms.
@@ -535,7 +535,7 @@ The npm version scheme SHALL say whether a version is in an npm range, as npm's 
 - **THEN** the answer is unknown
 
 ### Requirement: Versions come from the npm registry
-For the changes, the scan SHALL read the public npm registry's abbreviated metadata, `https://registry.npmjs.org/<name>` with `Accept: application/vnd.npm.install-v1+json`, only for names on the ways of Fix first actions that a refresh does not fix. A scoped name SHALL keep its `@` and encode its `/` as `%2F`. Answers SHALL be cached in process for a limited time, and at most 8 requests SHALL be in flight.
+For the changes, the scan SHALL read the public npm registry's abbreviated metadata, `https://registry.npmjs.org/<name>` with `Accept: application/vnd.npm.install-v1+json`, only for names on the ways of Fix first actions that a refresh does not fix. A scoped name SHALL keep its `@` and encode its `/` as `%2F`. Answers SHALL be cached in process for a limited time, and at most `REGISTRY_AT_ONCE` requests SHALL be in flight, a server setting that defaults to 8.
 
 #### Scenario: Scoped name
 - **WHEN** the releases of `@babel/traverse` are read
