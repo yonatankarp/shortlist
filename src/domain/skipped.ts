@@ -96,18 +96,15 @@ export type AnySkipOutcome = DropOutcome | KeepAndWarnOutcome;
 const DROP = DropOutcome.of();
 const KEEP_AND_WARN = KeepAndWarnOutcome.of();
 
-export type AdvisorySkipRule = {
-  readonly cause: AdvisoryCause;
-  readonly outcome: AnySkipOutcome;
-  readonly applies: (record: AnyAdvisoryRecord) => boolean;
-};
+// A rule applies to a record that holds its cause.
+export type AdvisorySkipRule = { readonly cause: AdvisoryCause; readonly outcome: AnySkipOutcome };
 
-// An advisory is skipped under the first of these that applies to it, and listed once, under the first cause.
+// An advisory is skipped under the first of these whose cause it holds, and listed once, under the first cause.
 export const ADVISORY_SKIP_RULES: readonly AdvisorySkipRule[] = Object.freeze([
-  { cause: SkippedKind.NotFound, outcome: DROP, applies: (record) => !record.found },
-  { cause: SkippedKind.Withdrawn, outcome: DROP, applies: (record) => record.withdrawn },
-  { cause: SkippedKind.NoReadableRange, outcome: DROP, applies: (record) => record.ranges.length === 0 },
-  { cause: SkippedKind.RangeNotRead, outcome: KEEP_AND_WARN, applies: (record) => record.unread > 0 },
+  { cause: SkippedKind.NotFound, outcome: DROP },
+  { cause: SkippedKind.Withdrawn, outcome: DROP },
+  { cause: SkippedKind.NoReadableRange, outcome: DROP },
+  { cause: SkippedKind.RangeNotRead, outcome: KEEP_AND_WARN },
 ]);
 
 // The causes in the order of their rules.

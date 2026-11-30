@@ -1,7 +1,7 @@
 import { AdvisoryMatch, type AffectedRange } from "./finding.ts";
 import type { Dependency } from "./lockfile.ts";
 import type { Severity } from "./severity.ts";
-import { ADVISORY_SKIP_RULES, type SkippedAdvisory } from "./skipped.ts";
+import { ADVISORY_SKIP_RULES, type AdvisoryCause, type SkippedAdvisory, SkippedKind } from "./skipped.ts";
 
 // One advisory source's id rules. Declared here, implemented next to that source's adapter and passed in, as a
 // VersionScheme is, so the domain knows no source's id format.
@@ -17,7 +17,7 @@ export type AdvisoryRecordKind = (typeof AdvisoryRecordKind)[keyof typeof Adviso
 
 // What a source answered for one advisory id, read for one package: its details, or that they could not be found.
 // Like a sealed class: one final class per kind, AnyAdvisoryRecord is every one of them. Each final class's `of`
-// freezes it. The skip rules read it through these getters, so none of them checks its kind.
+// freezes it. Each kind says which skip causes it holds, so nothing that reads one checks its kind.
 export abstract class AdvisoryRecord<K extends AdvisoryRecordKind = AdvisoryRecordKind> {
   readonly kind: K;
   readonly id: string;
@@ -27,14 +27,8 @@ export abstract class AdvisoryRecord<K extends AdvisoryRecordKind = AdvisoryReco
     this.id = id;
   }
 
-  // Whether the source found its details.
-  abstract get found(): boolean;
-  // Whether its publisher withdrew it.
-  abstract get withdrawn(): boolean;
-  // The ranges for this package that were read.
-  abstract get ranges(): readonly AffectedRange[];
-  // How many ranges for this package have a bound the version scheme does not accept.
-  abstract get unread(): number;
+  // Every skip cause that holds for it, in no order: the skip rules decide which one it is listed under.
+  abstract get causes(): readonly AdvisoryCause[];
   // The advisory it gives the package when no rule drops it: none without its details.
   abstract get advisories(): readonly AdvisoryMatch[];
 }
@@ -71,26 +65,22 @@ export class FoundAdvisoryRecord extends AdvisoryRecord<typeof AdvisoryRecordKin
     return record;
   }
 
-  get found(): boolean {
-    return true;
-  }
-
-  get withdrawn(): boolean {
-    return this.#withdrawn;
-  }
-
-  get ranges(): readonly AffectedRange[] {
-    return this.#advisory.ranges;
-  }
-
-  get unread(): number {
-    return this.#unread;
+  // Withdrawn by its publisher; no range for this package read; or some range with a bound the scheme does not accept.
+  get causes(): readonly AdvisoryCause[] {
+    const held = [
+      this.#withdrawn && SkippedKind.Withdrawn,
+      this.#advisory.ranges.length === 0 && SkippedKind.NoReadableRange,
+      this.#unread > 0 && SkippedKind.RangeNotRead,
+    ];
+    return Object.freeze(held.filter((cause) => cause !== false));
   }
 
   get advisories(): readonly AdvisoryMatch[] {
     return Object.freeze([this.#advisory]);
   }
 }
+
+const NOT_FOUND_CAUSES: readonly AdvisoryCause[] = Object.freeze([SkippedKind.NotFound]);
 
 export class NotFoundAdvisoryRecord extends AdvisoryRecord<typeof AdvisoryRecordKind.NotFound> {
   private constructor(id: string) {
@@ -101,20 +91,8 @@ export class NotFoundAdvisoryRecord extends AdvisoryRecord<typeof AdvisoryRecord
     return Object.freeze(new NotFoundAdvisoryRecord(id));
   }
 
-  get found(): boolean {
-    return false;
-  }
-
-  get withdrawn(): boolean {
-    return false;
-  }
-
-  get ranges(): readonly AffectedRange[] {
-    return [];
-  }
-
-  get unread(): number {
-    return 0;
+  get causes(): readonly AdvisoryCause[] {
+    return NOT_FOUND_CAUSES;
   }
 
   get advisories(): readonly AdvisoryMatch[] {
@@ -144,10 +122,10 @@ export class DependencyAdvisories {
     return Object.freeze(new DependencyAdvisories(advisories));
   }
 
-  // The advisories a dependency's records give it: each record is skipped under the first rule that applies to it,
+  // The advisories a dependency's records give it: each record is skipped under the first rule whose cause it holds,
   // and its rule's outcome says what it still gives. A record no rule applies to gives its advisory.
   static read(dependency: Dependency, records: readonly AnyAdvisoryRecord[]): DependencyAdvisories {
-    const ruled = records.map((record) => ({ record, rule: ADVISORY_SKIP_RULES.find(({ applies }) => applies(record)) }));
+    const ruled = records.map((record) => ({ record, rule: ADVISORY_SKIP_RULES.find(({ cause }) => record.causes.includes(cause)) }));
     return DependencyAdvisories.of({
       dependency,
       advisories: ruled.flatMap(({ record, rule }) => rule?.outcome.advisoriesOf(record) ?? record.advisories),
