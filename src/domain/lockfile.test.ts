@@ -2,21 +2,28 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { v } from "../../test/domain-support.ts";
 import type { Dependency } from "./finding.ts";
-import { dependencyOf, type Listing, LockfileContents, type Way } from "./lockfile.ts";
+import { InstalledVersion, Listing, LockfileContents, type Way } from "./lockfile.ts";
 
 const dependency = (name: string, version: string, dev = false): Dependency =>
   ({ name, version: v(version), direct: true, dev, path: [], otherWays: 0, ways: [], wanted: [] });
 
 const wayThrough = (...names: string[]): Way => names.map((name) => ({ name, version: v("1.0.0"), range: undefined }));
 
-const listing = (direct: boolean, dev: boolean, wanted: string[] = []): Listing => ({ direct, dev, wanted });
+const listing = (direct: boolean, dev: boolean, wanted: string[] = []): Listing => Listing.of({ direct, dev, wanted });
 
-const qs = (listings: Listing[], ways: Way[] = []): Dependency => dependencyOf({ name: "qs", version: v("6.5.2"), listings, ways });
+const qs = (listings: Listing[], ways: Way[] = []): Dependency => InstalledVersion.of({ name: "qs", version: v("6.5.2"), listings, ways }).dependency;
 
 describe("LockfileContents", () => {
   test("packages checked counts each name and version once", () => {
     const contents = LockfileContents.of({ dependencies: [dependency("ms", "2.1.3", true), dependency("ms", "2.1.3"), dependency("ms", "2.0.0")], skipped: [] });
     assert.equal(contents.packagesChecked, 2);
+  });
+});
+
+describe("InstalledVersion", () => {
+  test("cannot be changed, nor its listings", () => {
+    const installed = InstalledVersion.of({ name: "qs", version: v("6.5.2"), listings: [listing(false, false, ["^6.0.0"])], ways: [] });
+    assert.ok([installed, installed.listings, installed.listings[0], installed.listings[0]?.wanted, installed.dependency].every(Object.isFrozen));
   });
 });
 
