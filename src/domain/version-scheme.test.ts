@@ -13,6 +13,12 @@ describe("a version is a SemverVersion or an OtherVersion, like a sealed class",
     assert.equal(link.kind, VersionKind.Other);
   });
 
+  test("a version gives itself as a SemverVersion when the scheme reads it, and none for other text", () => {
+    const version = npmVersionScheme.parse("1.2.3");
+    assert.equal(version.semver, version);
+    assert.equal(npmVersionScheme.parse("github:user/repo").semver, undefined);
+  });
+
   test("cannot be changed", () => {
     assert.ok(Object.isFrozen(npmVersionScheme.parse("1.2.3")) && Object.isFrozen(npmVersionScheme.parse("latest")));
   });

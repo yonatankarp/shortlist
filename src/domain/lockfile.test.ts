@@ -2,14 +2,48 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { v } from "../../test/domain-support.ts";
 import type { Dependency } from "./finding.ts";
-import { LockfileContents } from "./lockfile.ts";
+import { InstalledVersion, Listing, LockfileContents, type Way } from "./lockfile.ts";
 
 const dependency = (name: string, version: string, dev = false): Dependency =>
   ({ name, version: v(version), direct: true, dev, path: [], otherWays: 0, ways: [], wanted: [] });
+
+const wayThrough = (...names: string[]): Way => names.map((name) => ({ name, version: v("1.0.0"), range: undefined }));
+
+const listing = (direct: boolean, dev: boolean, wanted: string[] = []): Listing => Listing.of({ direct, dev, wanted });
+
+const qs = (listings: Listing[], ways: Way[] = []): Dependency => InstalledVersion.of({ name: "qs", version: v("6.5.2"), listings, ways }).dependency;
 
 describe("LockfileContents", () => {
   test("packages checked counts each name and version once", () => {
     const contents = LockfileContents.of({ dependencies: [dependency("ms", "2.1.3", true), dependency("ms", "2.1.3"), dependency("ms", "2.0.0")], skipped: [] });
     assert.equal(contents.packagesChecked, 2);
+  });
+});
+
+describe("InstalledVersion", () => {
+  test("cannot be changed, nor its listings", () => {
+    const installed = InstalledVersion.of({ name: "qs", version: v("6.5.2"), listings: [listing(false, false, ["^6.0.0"])], ways: [] });
+    assert.ok([installed, installed.listings, installed.listings[0], installed.listings[0]?.wanted, installed.dependency].every(Object.isFrozen));
+  });
+});
+
+describe("Requirement: The lockfile is read into dependencies", () => {
+  test("the listings of an installed version merge: direct when any is, development only when every one is, with each declared range once", () => {
+    const merged = qs([listing(false, true, ["^6.0.0"]), listing(true, false, ["^6.0.0", "6.5.2"])]);
+    assert.deepEqual({ direct: merged.direct, dev: merged.dev, wanted: merged.wanted }, { direct: true, dev: false, wanted: ["^6.0.0", "6.5.2"] });
+    assert.equal(qs([listing(false, true), listing(false, true)]).dev, true);
+  });
+});
+
+describe("Requirement: An indirect package shows how it got in", () => {
+  test("the Path is the shortest way in, a tie in length goes to the first by name, and the others count as other ways", () => {
+    const ways = [wayThrough("a", "deep", "qs"), wayThrough("z", "qs"), wayThrough("y", "qs")];
+    const indirect = qs([listing(false, false)], ways);
+    assert.deepEqual({ path: indirect.path, otherWays: indirect.otherWays, ways: indirect.ways }, { path: ["y", "qs"], otherWays: 2, ways });
+  });
+
+  test("Scenario: Direct dependency", () => {
+    const direct = qs([listing(true, false)], [wayThrough("qs")]);
+    assert.deepEqual({ path: direct.path, otherWays: direct.otherWays, ways: direct.ways }, { path: [], otherWays: 0, ways: [] });
   });
 });
