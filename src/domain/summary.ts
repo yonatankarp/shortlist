@@ -1,6 +1,5 @@
 import type { AnyChange } from "./change.ts";
 import { planOf } from "./plan.ts";
-import { advisoriesOf } from "./remediation-action.ts";
 import type { ScanReport } from "./scan-report.ts";
 
 export class InvalidSummary extends Error {}
@@ -67,7 +66,7 @@ function groundsOf(report: ScanReport, limits: SummaryLimits): Grounds {
       .flatMap(({ from, to }) => [from, to])
       .flatMap((version) => (version ? [version.value] : [])),
   );
-  const advisories = actions.flatMap(advisoriesOf);
+  const advisories = actions.flatMap((action) => action.advisories);
   const ids = new Set(advisories.flatMap(({ id, cveAliases }) => [id, ...cveAliases]).map((id) => id.toUpperCase()));
   const names = new Map(markedChanges(report).map(({ marker, name }) => [marker, name]));
   return { versions, ids, names, exploited: actions.some((action) => action.exploited), limits };
