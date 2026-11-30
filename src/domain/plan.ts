@@ -160,14 +160,14 @@ function risk(advisories: readonly Advisory[]): AnyPlanLine[] {
 type PlanFor = (report: ScanReport) => AnyPlanLine[];
 
 // VERDICTS decides the verdict and this answers it, one plan per verdict: its type will not compile without each one.
-const PLANS: Readonly<Record<Verdict, PlanFor>> = {
+const PLANS: Readonly<Record<Verdict, PlanFor>> = Object.freeze({
   [Verdict.Clean]: ({ packagesChecked }) => [CleanLine.of(packagesChecked)],
   [Verdict.NothingUrgent]: ({ canWaitChanges }) => [
     WaitingLine.of({ updates: canWaitChanges.length, dropIns: dropInsOf(canWaitChanges) }),
   ],
   [Verdict.Critical]: urgentPlan,
   [Verdict.High]: urgentPlan,
-};
+});
 
 // The plan's facts, from the report and its changes alone, so it is right with no model.
 export const planOf = (report: ScanReport): readonly AnyPlanLine[] => Object.freeze(PLANS[report.verdict](report));

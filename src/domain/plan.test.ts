@@ -8,6 +8,7 @@ import { type Change, Releases } from "./change.ts";
 import { type AnyPlanLine, PlanLineKind, planOf } from "./plan.ts";
 import { prioritize } from "./prioritize.ts";
 import { Severity } from "./severity.ts";
+import { unreachable } from "./unreachable.ts";
 import { Theme } from "./weakness.ts";
 
 const hop = (name: string, version: string, range: string) => ({ name, version: v(version), range });
@@ -40,8 +41,13 @@ function shown(line: AnyPlanLine) {
       return { ...line, changes: names(line.changes) };
     case PlanLineKind.Blocked:
       return { ...line, noFix: names(line.noFix), overrides: names(line.overrides) };
-    default:
+    case PlanLineKind.Clean:
+    case PlanLineKind.Waiting:
+    case PlanLineKind.QuickWins:
+    case PlanLineKind.Risk:
       return { ...line };
+    default:
+      return unreachable(line);
   }
 }
 

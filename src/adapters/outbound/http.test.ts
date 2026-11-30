@@ -127,6 +127,12 @@ describe("fetchJson", () => {
     assert.deepEqual(heldBy(await fetchJson(fakeOf(() => Promise.reject(new TypeError("fetch failed"))).fetch, URL, REQUEST)), { failed: HttpOutcomeKind.Unreachable });
   });
 
+  test("a body still being read when the timeout aborts it has timed out", async () => {
+    const slowBody: Route = ({ signal }) =>
+      new Response(new ReadableStream({ start: (controller) => signal?.addEventListener("abort", () => controller.error(signal.reason), { once: true }) }));
+    assert.deepEqual(heldBy(await fetchJson(fakeOf(slowBody).fetch, URL, { timeoutMs: 20 })), { failed: HttpOutcomeKind.TimedOut });
+  });
+
   test("a body that is not JSON, or breaks off while it is read, is unreadable", async () => {
     for (const route of [() => new Response("<html>not json</html>"), brokenBody]) {
       assert.deepEqual(heldBy(await fetchJson(fakeOf(route).fetch, URL, REQUEST)), { failed: HttpOutcomeKind.Unreadable });

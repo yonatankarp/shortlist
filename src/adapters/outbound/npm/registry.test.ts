@@ -40,6 +40,7 @@ const versionsOf = (releases: Releases, name: string) => releases.listed(name)?.
 describe("Requirement: Versions come from the npm registry", () => {
   test("each release is read with the ranges it depends on, from abbreviated metadata", async () => {
     const { fake, npm } = registry({ [`${REGISTRY}/mongodb`]: () => json(MONGODB) });
+    assert.ok(Object.isFrozen(npm), "the registry source cannot be changed");
     const releases = await npm.releases(["mongodb"]);
     assert.deepEqual(versionsOf(releases, "mongodb"), ["3.1.1", "3.1.13", "4.0.0-beta.1"]);
     assert.deepEqual(releases.listed("mongodb")?.[1]?.dependencies, { "mongodb-core": "3.1.11", "safe-buffer": "^5.1.2", saslprep: "^1.0.0", kerberos: "^1.0.0" });
@@ -97,7 +98,8 @@ describe("Requirement: Versions come from the npm registry", () => {
     };
     const names = Array.from({ length: 20 }, (_, index) => `pkg-${index}`);
     const { npm } = registry(Object.fromEntries(names.map((name) => [`${REGISTRY}/${name}`, route])), { atOnce: 3 });
-    assert.equal((await npm.releases(names)).names.length, 20);
+    const releases = await npm.releases(names);
+    assert.ok(names.every((name) => releases.has(name)));
     assert.equal(most, 3);
   });
 });
@@ -116,7 +118,7 @@ describe("Requirement: The registry never fails a scan", () => {
     const routes = Object.fromEntries(Object.entries(failing).map(([name, route]) => [`${REGISTRY}/${name}`, route]));
     const { npm, logger } = registry({ ...routes, [`${REGISTRY}/mongodb`]: () => json(MONGODB) }, { timeoutMs: 20 });
     const releases = await npm.releases([...Object.keys(failing), "mongodb"]);
-    assert.deepEqual(releases.names, ["mongodb"]);
+    assert.deepEqual([...Object.keys(failing), "mongodb"].filter((name) => releases.has(name)), ["mongodb"]);
     assert.equal(logger.warnings.length, Object.keys(failing).length);
     for (const name of Object.keys(failing)) assert.ok(logger.warnings.some((line) => line.includes(` ${name}`)), name);
     for (const line of logger.warnings) {
@@ -146,7 +148,7 @@ describe("Requirement: The registry never fails a scan", () => {
   test("an answer whose body breaks off while it is read is logged as one it could not read", async () => {
     const broken = () => new Response(new ReadableStream({ start: (controller) => controller.error(new Error("reset")) }));
     const { npm, logger } = registry({ [`${REGISTRY}/broken`]: broken });
-    assert.deepEqual((await npm.releases(["broken"])).names, []);
+    assert.equal((await npm.releases(["broken"])).has("broken"), false);
     assert.deepEqual(logger.warnings, ["The npm registry sent an answer it could not read for broken, so its updates fall back to the package's own."]);
   });
 

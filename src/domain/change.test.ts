@@ -339,12 +339,12 @@ describe("Releases", () => {
     const given = new Map([["ms", [{ version: v("2.1.3"), dependencies: {} }]]]);
     const releases = Releases.of(given);
     given.set("debug", []);
-    assert.deepEqual(releases.names, ["ms"]);
+    assert.equal(releases.has("ms"), true);
     assert.equal(releases.has("debug"), false);
     assert.deepEqual(releases.listed("ms")?.map(({ version }) => version.value), ["2.1.3"]);
     assert.equal(releases.listed("debug"), undefined);
     assert.ok(Object.isFrozen(releases));
-    assert.deepEqual(Releases.none().names, []);
+    assert.equal(Releases.none().has("ms"), false);
   });
 });
 
