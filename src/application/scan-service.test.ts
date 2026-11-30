@@ -153,6 +153,8 @@ describe("Requirement: Registry lookups are bounded", () => {
     const scan = await completed(service, service.start(EXPRESS).scan.id.value);
     assert.deepEqual(registry.asked, [["app", "urgent", "parent-0"]]);
     assert.equal(scan.report.canWaitChanges.length, 3);
+    assert.equal(scan.report.changesPastCap, 2, "wait-1 and wait-2; the names app and parent-0 were asked for");
+    assert.equal(scan.report.maxRegistryNames, 3);
   });
 });
 

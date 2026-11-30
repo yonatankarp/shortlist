@@ -318,3 +318,16 @@ describe("the kinds of change are a closed set", () => {
     assert.equal(word(changesOf([BSON])[0] as AnyChange), "no case for package");
   });
 });
+
+describe("Requirement: Registry lookups are bounded", () => {
+  test("a package change is past the cap only when its walk needed a name the registry was not asked for because of the cap", () => {
+    const planned = (releases: Releases, pastCap: string[]) =>
+      planChanges([actionFor(BSON)], Urgency.FixFirst, releases, npmVersionScheme, new Set(pastCap)).map((change) => `${line(change)} ${change.pastCap}`);
+    const { "mongodb-core": _, ...withoutCore } = MONGODB_RELEASES;
+    assert.deepEqual(planned(registry({}), ["mongodb", "mongodb-core", "bson"]), ["package bson 1.0.9 → 1.1.4: bson true"]);
+    assert.deepEqual(planned(registry(withoutCore), ["mongodb-core"]), ["package bson 1.0.9 → 1.1.4: bson true"], "a name further down the way");
+    assert.deepEqual(planned(registry(withoutCore), []), ["package bson 1.0.9 → 1.1.4: bson false"], "asked for, but not read");
+    assert.deepEqual(planned(registry({}), ["mongodb-core", "bson"]), ["package bson 1.0.9 → 1.1.4: bson false"], "the walk stopped at a name it asked for");
+    assert.deepEqual(planned(registry(MONGODB_RELEASES), []), ["update mongodb 3.1.1 → 3.1.3: bson false"]);
+  });
+});

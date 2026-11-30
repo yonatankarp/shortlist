@@ -1,0 +1,163 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { RecordingLogger } from "../../../../test/application-support.ts";
+import { FakeFetch, json, noAnswer, type Route } from "../../../../test/http-support.ts";
+import type { Releases } from "../../../domain/change.ts";
+import { NpmRegistry } from "./registry.ts";
+
+const REGISTRY = "https://registry.npmjs.org";
+
+// Abbreviated metadata as the registry sends it, cut to what the scan reads and a little it ignores.
+const MONGODB = {
+  name: "mongodb",
+  modified: "2025-01-01T00:00:00.000Z",
+  "dist-tags": { latest: "3.1.13" },
+  versions: {
+    "3.1.1": { name: "mongodb", version: "3.1.1", dependencies: { "mongodb-core": "3.1.0" }, dist: { tarball: "x" } },
+    "3.1.13": {
+      name: "mongodb",
+      version: "3.1.13",
+      dependencies: { "mongodb-core": "3.1.11", "safe-buffer": "^5.1.2" },
+      optionalDependencies: { saslprep: "^1.0.0" },
+      peerDependencies: { kerberos: "^1.0.0", odd: 7 },
+      devDependencies: { mocha: "^5.0.0" },
+    },
+    "4.0.0-beta.1": { name: "mongodb", version: "4.0.0-beta.1" },
+    "not-a-version": { name: "mongodb", version: "not-a-version" },
+  },
+};
+
+type Options = { timeoutMs?: number; atOnce?: number; now?: () => number };
+
+function registry(routes: Record<string, Route>, options: Options = {}) {
+  const fake = new FakeFetch(routes);
+  const logger = new RecordingLogger();
+  return { fake, logger, npm: new NpmRegistry({ fetch: fake.fetch, logger, ...options }) };
+}
+
+const versionsOf = (releases: Releases, name: string) => releases.get(name)?.map(({ version }) => version.value);
+
+describe("Requirement: Versions come from the npm registry", () => {
+  test("each release is read with the ranges it depends on, from abbreviated metadata", async () => {
+    const { fake, npm } = registry({ [`${REGISTRY}/mongodb`]: () => json(MONGODB) });
+    const releases = await npm.releases(["mongodb"]);
+    assert.deepEqual(versionsOf(releases, "mongodb"), ["3.1.1", "3.1.13", "4.0.0-beta.1"]);
+    assert.deepEqual(releases.get("mongodb")?.[1]?.dependencies, { "mongodb-core": "3.1.11", "safe-buffer": "^5.1.2", saslprep: "^1.0.0", kerberos: "^1.0.0" });
+    assert.deepEqual(releases.get("mongodb")?.[2]?.dependencies, {});
+    assert.equal(fake.sent[0]?.headers.get("accept"), "application/vnd.npm.install-v1+json");
+    assert.equal(fake.sent[0]?.method, "GET");
+  });
+
+  test("Scenario: Scoped name", async () => {
+    const { fake, npm } = registry({ [`${REGISTRY}/@babel%2Ftraverse`]: () => json({ versions: { "7.23.2": {} } }) });
+    assert.deepEqual(versionsOf(await npm.releases(["@babel/traverse"]), "@babel/traverse"), ["7.23.2"]);
+    assert.deepEqual(
+      fake.sent.map(({ url }) => url),
+      [`${REGISTRY}/@babel%2Ftraverse`],
+    );
+  });
+
+  test("a name with characters a URL cannot hold is encoded", async () => {
+    const { fake, npm } = registry({});
+    await npm.releases(["a b/../c"]);
+    assert.deepEqual(
+      fake.sent.map(({ url }) => url),
+      [`${REGISTRY}/a%20b%2F..%2Fc`],
+    );
+  });
+
+  test("Scenario: Cached", async () => {
+    let now = 0;
+    const { fake, npm } = registry({ [`${REGISTRY}/mongodb`]: () => json(MONGODB) }, { now: () => now });
+    await npm.releases(["mongodb"]);
+    now += 9 * 60_000;
+    assert.deepEqual(versionsOf(await npm.releases(["mongodb", "mongodb"]), "mongodb"), ["3.1.1", "3.1.13", "4.0.0-beta.1"]);
+    assert.equal(fake.sent.length, 1);
+    now += 2 * 60_000;
+    await npm.releases(["mongodb"]);
+    assert.equal(fake.sent.length, 2, "an answer older than its time limit is read again");
+  });
+
+  test("a failed answer is not cached", async () => {
+    let calls = 0;
+    const { fake, npm } = registry({ [`${REGISTRY}/mongodb`]: () => (++calls === 1 ? new Response("busy", { status: 503 }) : json(MONGODB)) });
+    assert.equal((await npm.releases(["mongodb"])).has("mongodb"), false);
+    assert.equal((await npm.releases(["mongodb"])).has("mongodb"), true);
+    assert.equal(fake.sent.length, 2);
+  });
+
+  test("at most the configured number of requests are in flight", async () => {
+    let open = 0;
+    let most = 0;
+    const route: Route = async () => {
+      most = Math.max(most, ++open);
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      open--;
+      return json({ versions: { "1.0.0": {} } });
+    };
+    const names = Array.from({ length: 20 }, (_, index) => `pkg-${index}`);
+    const { npm } = registry(Object.fromEntries(names.map((name) => [`${REGISTRY}/${name}`, route])), { atOnce: 3 });
+    assert.equal((await npm.releases(names)).size, 20);
+    assert.equal(most, 3);
+  });
+});
+
+describe("Requirement: The registry never fails a scan", () => {
+  test("a name the registry does not answer for is left out and logged on one line, and the others are read", async () => {
+    const failing: Record<string, Route> = {
+      missing: () => new Response("Not Found", { status: 404 }),
+      down: () => new Response("<html>oops</html>", { status: 502 }),
+      refused: () => new Response("slow down", { status: 429 }),
+      garbled: () => new Response("{ not json", { status: 200 }),
+      shapeless: () => json({ versions: ["1.0.0"] }),
+      unreachable: () => Promise.reject(new TypeError("fetch failed: secret-host")),
+      slow: noAnswer,
+    };
+    const routes = Object.fromEntries(Object.entries(failing).map(([name, route]) => [`${REGISTRY}/${name}`, route]));
+    const { npm, logger } = registry({ ...routes, [`${REGISTRY}/mongodb`]: () => json(MONGODB) }, { timeoutMs: 20 });
+    const releases = await npm.releases([...Object.keys(failing), "mongodb"]);
+    assert.deepEqual([...releases.keys()], ["mongodb"]);
+    assert.equal(logger.warnings.length, Object.keys(failing).length);
+    for (const name of Object.keys(failing)) assert.ok(logger.warnings.some((line) => line.includes(` ${name}`)), name);
+    for (const line of logger.warnings) {
+      assert.doesNotMatch(line, /[\n\r]|oops|slow down|secret-host/, line);
+    }
+  });
+
+  test("the log line says how the registry failed", async () => {
+    const failing: Record<string, Route> = {
+      missing: () => new Response("Not Found", { status: 404 }),
+      garbled: () => new Response("{ not json", { status: 200 }),
+      shapeless: () => json({ versions: ["1.0.0"] }),
+      unreachable: () => Promise.reject(new TypeError("fetch failed")),
+    };
+    const routes = Object.fromEntries(Object.entries(failing).map(([name, route]) => [`${REGISTRY}/${name}`, route]));
+    const { npm, logger } = registry(routes);
+    await npm.releases(Object.keys(failing));
+    const fallback = "so its updates fall back to the package's own.";
+    assert.deepEqual([...logger.warnings].sort(), [
+      `The npm registry answered HTTP 404 for missing, ${fallback}`,
+      `The npm registry could not be reached for unreachable, ${fallback}`,
+      `The npm registry sent an answer it could not read for garbled, ${fallback}`,
+      `The npm registry sent an answer it could not read for shapeless, ${fallback}`,
+    ]);
+  });
+
+  test("an unexpected error reading a release is not passed over as an unreadable version: the name is left out and logged", async () => {
+    const broken = json({});
+    const versions = { "1.0.0": {}, "1.0.1": Object.defineProperty({}, "dependencies", { get: () => { throw new TypeError("a bug"); } }) };
+    Object.defineProperty(broken, "json", { value: async () => ({ versions }) });
+    const { npm, logger } = registry({ [`${REGISTRY}/broken`]: () => broken });
+    assert.deepEqual([...(await npm.releases(["broken"])).keys()], []);
+    assert.equal(logger.warnings.length, 1);
+    assert.match(logger.warnings[0] ?? "", /could not read for broken/);
+  });
+
+  test("a name with control characters reaches the log without them", async () => {
+    const { npm, logger } = registry({});
+    await npm.releases(["evil\u001b[2K\nFAKE LINE"]);
+    assert.equal(logger.warnings.length, 1);
+    assert.doesNotMatch(logger.warnings[0] ?? "", /[\u0000-\u001f]/);
+    assert.match(logger.warnings[0] ?? "", /evil\[2KFAKE LINE/);
+  });
+});
