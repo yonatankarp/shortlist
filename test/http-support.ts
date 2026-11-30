@@ -32,3 +32,7 @@ export class FakeFetch {
 
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
+
+// Never answers, but gives up when the request's signal aborts, as fetch does.
+export const noAnswer: Route = ({ signal }) =>
+  new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason), { once: true }));
