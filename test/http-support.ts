@@ -5,10 +5,6 @@ export type SentRequest = { readonly url: string; readonly method: string; reado
 
 export type Route = (request: SentRequest) => Response | Promise<Response>;
 
-// The body of an OSV.dev querybatch request, as a fake reads it: one query per package version.
-type BatchQuery = { readonly package: { readonly name: string; readonly ecosystem: string }; readonly version: string; readonly page_token?: string };
-export type QueryBatch = { readonly queries: readonly BatchQuery[] };
-
 export class FakeFetch {
   readonly sent: SentRequest[] = [];
   readonly #routes: Readonly<Record<string, Route>>;

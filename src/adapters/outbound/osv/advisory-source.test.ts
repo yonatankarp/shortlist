@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { dependency, RecordingLogger } from "../../../../test/application-support.ts";
-import { FakeFetch, json, noAnswer, type QueryBatch, type Route } from "../../../../test/http-support.ts";
+import { FakeFetch, json, noAnswer, type Route } from "../../../../test/http-support.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
 import { DependencyAdvisories } from "../../../domain/advisory-record.ts";
 import { DataSource, FailureKind } from "../../../domain/failure.ts";
@@ -10,7 +10,7 @@ import type { Dependency } from "../../../domain/lockfile.ts";
 import { SkippedKind } from "../../../domain/skipped.ts";
 import { Severity } from "../../../domain/severity.ts";
 import { osvAdvisoryIds } from "./advisory-ids.ts";
-import { OsvAdvisorySource } from "./advisory-source.ts";
+import { OsvAdvisorySource, type QueryBatch } from "./advisory-source.ts";
 
 const BATCH = "https://api.osv.dev/v1/querybatch";
 const vuln = (id: string) => `https://api.osv.dev/v1/vulns/${id}`;
@@ -267,6 +267,21 @@ describe("Requirement: Advisories come from OSV.dev", () => {
     assert.deepEqual(
       result?.advisories.map(({ id }) => id),
       [LODASH_RECORD.id, "GHSA-second-page"],
+    );
+  });
+
+  test("an advisory listed for several dependencies keeps each one's own listing order", async () => {
+    const [first, second] = [{ ...LODASH_RECORD, id: "GHSA-first" }, { ...LODASH_RECORD, id: "GHSA-second" }];
+    const newer = dependency("lodash", "4.17.16");
+    const run = osv({
+      [BATCH]: batchOf({ "lodash@4.17.15": [second.id], "lodash@4.17.16": [first.id, second.id] }),
+      [vuln(first.id)]: () => json(first),
+      [vuln(second.id)]: () => json(second),
+    });
+    const results = await match(run, [LODASH, newer]);
+    assert.deepEqual(
+      results.map(({ advisories }) => advisories.map(({ id }) => id)),
+      [["GHSA-second"], ["GHSA-first", "GHSA-second"]],
     );
   });
 
