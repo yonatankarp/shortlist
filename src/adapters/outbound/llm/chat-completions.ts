@@ -8,6 +8,7 @@ import { type MarkedChange, markedChanges, SUMMARY_LIMITS, type SummaryLimits } 
 import { unreachable } from "../../../domain/unreachable.ts";
 import { type AnyHttpFailure, type Fetch, fetchJson, HttpOutcomeKind, type RequestOptions } from "../http.ts";
 import { isRecord, parseJson } from "../json.ts";
+import { printable } from "../printable.ts";
 
 // The default of the limit config.ts reads from LLM_TIMEOUT_MS. The first request may wait while a local server loads
 // the model.
@@ -103,10 +104,17 @@ type LinesOfCounts = Exclude<AnyPlanLine, LinesWithChanges | BlockedLine>;
 type PlanFacts = { readonly plan: readonly LineFacts[] };
 
 // A line of the plan as facts: its changes in full, its counts as they are.
-type LineFacts =
-  | LinesOfCounts
-  | { readonly kind: LinesWithChanges["kind"]; readonly changes: readonly ChangeFacts[] }
-  | { readonly kind: BlockedLine["kind"]; readonly noFix: readonly ChangeFacts[]; readonly overrides: readonly ChangeFacts[] };
+type LineFacts = LinesOfCounts | ChangesLineFacts | BlockedLineFacts;
+
+// Today or Needs work: the changes it names.
+type ChangesLineFacts = { readonly kind: LinesWithChanges["kind"]; readonly changes: readonly ChangeFacts[] };
+
+// Blocked: the changes with no fix yet, and the overrides.
+type BlockedLineFacts = {
+  readonly kind: BlockedLine["kind"];
+  readonly noFix: readonly ChangeFacts[];
+  readonly overrides: readonly ChangeFacts[];
+};
 
 // Only what the rules decided about an action, and each advisory's own words cleaned and capped. Never the
 // repository or its code, and no package name: the model names a package by its change's marker.
@@ -121,7 +129,7 @@ function facts(action: RemediationAction): ActionFacts {
     advisories: action.advisories.map(({ id, severity, summary }) => ({
       id,
       severity,
-      summary: summary.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, MAX_SUMMARY_LENGTH),
+      summary: printable(summary).slice(0, MAX_SUMMARY_LENGTH),
     })),
   };
 }
@@ -206,6 +214,7 @@ export class ChatCompletionsSummarizer implements Summarizer {
     this.#config = Object.freeze({ baseUrl, model, apiKey });
     this.#timeoutMs = timeoutMs;
     this.#limits = limits;
+    Object.freeze(this);
   }
 
   async summarize(report: ScanReport): Promise<readonly string[]> {
