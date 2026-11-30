@@ -37,6 +37,15 @@ describe("FoundAdvisoryRecord", () => {
   });
 });
 
+describe("AdvisoryRecord", () => {
+  test("holds every skip cause that applies to it, in no rule's order", () => {
+    const causes = (record: { readonly causes: readonly string[] }) => [...record.causes].sort();
+    assert.deepEqual(causes(NotFoundAdvisoryRecord.of("GHSA-missing")), [SkippedKind.NotFound]);
+    assert.deepEqual(causes(found("GHSA-all", { withdrawn: true, ranges: [], unread: 1 })), [SkippedKind.NoReadableRange, SkippedKind.RangeNotRead, SkippedKind.Withdrawn].sort());
+    assert.deepEqual(causes(found("GHSA-whole")), []);
+  });
+});
+
 describe("Requirement: Whatever is skipped is logged and explained", () => {
   test("each record is skipped under the first rule that applies, and only a range not read keeps its advisory", () => {
     const records = [
