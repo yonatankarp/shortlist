@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { readBuiltPage } from "./adapters/inbound/http/built-page.ts";
 import { buildServer, LISTEN_HOST } from "./adapters/inbound/http/server.ts";
 import { GitHubLockfileSource } from "./adapters/outbound/github/lockfile-source.ts";
+import { InMemoryReleaseCache } from "./adapters/outbound/in-memory/release-cache.ts";
 import { InMemoryScanRepository } from "./adapters/outbound/in-memory/scan-repository.ts";
 import { KevCatalog } from "./adapters/outbound/kev/exploited-catalog.ts";
 import { ChatCompletionsSummarizer } from "./adapters/outbound/llm/chat-completions.ts";
@@ -42,10 +43,9 @@ function registryOf({ limits }: Settings, logger: Logger): NpmRegistry {
   return new NpmRegistry({
     fetch,
     logger,
+    cache: new InMemoryReleaseCache({ maxAgeMs: limits.registryCacheMs, maxNames: limits.registryCacheNames }),
     timeoutMs: limits.registryTimeoutMs,
     atOnce: limits.registryAtOnce,
-    cacheMs: limits.registryCacheMs,
-    cacheNames: limits.registryCacheNames,
   });
 }
 
