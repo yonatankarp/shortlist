@@ -114,4 +114,5 @@ export const EXAMPLE_ADDRESSES: RepoAddressScheme = Object.freeze<RepoAddressSch
     return RepoRef.of(owner, name);
   },
   addressOf: ({ owner, name }) => `${EXAMPLE_HOST}/${owner}/${name}`,
+  example: `${EXAMPLE_HOST}/owner/name`,
 });
