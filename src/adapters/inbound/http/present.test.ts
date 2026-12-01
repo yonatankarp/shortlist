@@ -13,7 +13,7 @@ import { Severity } from "../../../domain/severity.ts";
 import { skip, SkippedKind } from "../../../domain/skipped.ts";
 import { Summary, SUMMARY_LIMITS } from "../../../domain/summary.ts";
 import { npmVersionScheme } from "../../outbound/npm/version-scheme.ts";
-import { presentReport, presentScan } from "./present.ts";
+import { type ChangeView, type PackageView, presentReport, presentScan } from "./present.ts";
 
 const ID = "019a6c2e-7c1f-7e3a-9b1d-4f2a8c3e5d10";
 const queued = () => Scan.create(ScanId.of(ID), RepoRef.of("expressjs", "express"));
@@ -33,8 +33,11 @@ const noFix = [AffectedRange.of({})];
 
 const presented = (findings: readonly Finding[], releases = Releases.none()) => presentReport(prioritize(findings, 10, [], npmVersionScheme, releases));
 
+// A presented change, and one package in its Details.
+type ChangeAndPackage = { readonly change: ChangeView; readonly pkg: PackageView };
+
 // The presented change that fixes `name`, whichever list it is in, and that package in its Details.
-function changeFixing(name: string, findings: readonly Finding[]) {
+function changeFixing(name: string, findings: readonly Finding[]): ChangeAndPackage {
   const report = presented(findings);
   const changes = [report.start, ...report.doNow, ...report.thisWeek, ...report.waiting];
   const change = changes.find((each) => each?.packages.some((pkg) => pkg.name === name));
@@ -126,9 +129,8 @@ describe("the report's words", () => {
 
 describe("Requirement: Registry lookups are bounded", () => {
   test("a report with changes past the cap carries the cap line", () => {
-    const nested = (name: string, parent: string) =>
-      finding({ name, version: "1.0.0", direct: false, ways: [[{ name: parent, version: v("1.0.0"), range: "^1.0.0" }, { name, version: v("1.0.0"), range: "1.0.0" }]], wanted: ["1.0.0"], ranges: fixedIn("1.0.1") });
-    const ranked = rankActions([nested("qs", "express"), nested("ms", "connect")], npmVersionScheme);
+    const underParent = (name: string, parent: string) => nested(name, "1.0.0", "1.0.1", [[parent, name]], ["1.0.0"]);
+    const ranked = rankActions([underParent("qs", "express"), underParent("ms", "connect")], npmVersionScheme);
     const report = presentReport(reportOf(ranked, 10, [], npmVersionScheme, Releases.none(), 1));
     assert.equal(report.pastCap, "1 change names the package itself: Shortlist looks up upgrade paths for the first 1 package, most urgent first.");
   });
