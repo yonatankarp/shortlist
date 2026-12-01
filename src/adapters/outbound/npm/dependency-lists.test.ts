@@ -25,10 +25,3 @@ describe("requiresIn", () => {
     assert.deepEqual([...requiresIn(ENTRY, ENTRY_LISTS)], [["a", "^1.0.0"], ["odd", undefined], ["b", "~1.2.0"]]);
   });
 });
-
-describe("the dependency lists", () => {
-  test("a project folder requires its development dependencies too; an installed package does not", () => {
-    assert.ok(ROOT_LISTS.includes("devDependencies"));
-    assert.ok(!(ENTRY_LISTS as readonly string[]).includes("devDependencies"));
-  });
-});

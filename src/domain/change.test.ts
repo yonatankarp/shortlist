@@ -1,7 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
-import { actionFor, finding, fixedIn, line, malicious, registry, v, way } from "../../test/domain-support.ts";
+import { actionFor, changesOf, finding, fixedIn, line, malicious, registry, v, way } from "../../test/domain-support.ts";
 import {
   bsonViaMongodb,
   flatmapStreamViaEventStream,
@@ -10,15 +9,10 @@ import {
   REQUEST_RELEASES,
   toughCookieViaRequest,
 } from "../../test/domain-fixtures.ts";
-import { AffectedRange, type Finding } from "./finding.ts";
-import { type AnyChange, Difficulty, Group, ChangeKind, OverrideChange, PackageChange, RefreshChange, shownPaths, UpdateChange, Urgency, Releases } from "./change.ts";
-import { planChanges } from "./plan-changes.ts";
+import { AffectedRange } from "./finding.ts";
+import { type AnyChange, Difficulty, Group, ChangeKind, OverrideChange, PackageChange, RefreshChange, shownPaths, UpdateChange, Releases } from "./change.ts";
 import { Severity } from "./severity.ts";
 
-// The changes for findings given in rank order, one action each, as the planner makes them: how it plans them is
-// plan-changes.test.ts's to check.
-const changesOf = (findings: Finding[], releases: Releases = Releases.none()) =>
-  planChanges(findings.map(actionFor), Urgency.FixFirst, releases, npmVersionScheme);
 
 const BSON = bsonViaMongodb();
 

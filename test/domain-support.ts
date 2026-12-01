@@ -2,7 +2,8 @@
 // code: it imports the npm adapter.
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import { AffectedRange, Finding, type Hop } from "../src/domain/finding.ts";
-import { type DependencyRanges, type Change, type Release, Releases } from "../src/domain/change.ts";
+import { type AnyChange, type DependencyRanges, type Change, type Release, Releases, Urgency } from "../src/domain/change.ts";
+import { planChanges } from "../src/domain/plan-changes.ts";
 import { Dependency, LockfileContents, type Way } from "../src/domain/lockfile.ts";
 import { distinctAdvisoriesOf, RemediationAction } from "../src/domain/remediation-action.ts";
 import type { ScanReport } from "../src/domain/scan-report.ts";
@@ -103,6 +104,11 @@ export function actionFor(found: Finding): RemediationAction {
   const { target, resolved, unfixed } = upgradeTarget(dependency.version, [found], npmVersionScheme);
   return RemediationAction.of({ dependency, to: target, advisoriesResolved: resolved, unfixed });
 }
+
+// The Fix first changes the planner makes for findings given in rank order, one action each. Which list a finding is
+// on, and the rank order itself, are the ranking's rules.
+export const changesOf = (findings: readonly Finding[], releases: Releases = Releases.none()): AnyChange[] =>
+  planChanges(findings.map(actionFor), Urgency.FixFirst, releases, npmVersionScheme);
 
 // What a change touches and fixes, in a line: "update mongodb 2.2.36 → 3.1.13: mongodb, bson".
 export const line = ({ kind, name, from, to, items }: Change) =>
