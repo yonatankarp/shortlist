@@ -1,9 +1,8 @@
 import Fastify, { type FastifyError, type FastifyInstance } from "fastify";
 import type { Logger } from "../../../application/ports.ts";
 import { ScanNotFound, type ScanService, StartOutcome } from "../../../application/scan-service.ts";
-import { InvalidRepoRef } from "../../../domain/repo-ref.ts";
+import { InvalidRepoRef, type RepoAddressScheme } from "../../../domain/repo-ref.ts";
 import type { AnyScan } from "../../../domain/scan.ts";
-import { parseRepoUrl } from "../repo-url.ts";
 import type { BuiltPage } from "./built-page.ts";
 import { presentScan } from "./present.ts";
 
@@ -79,11 +78,13 @@ const EVENT_STREAM = "text/event-stream";
 const DATA_FIELD = "data: ";
 const EVENT_END = "\n\n";
 
-const event = (scan: AnyScan): string => `${DATA_FIELD}${JSON.stringify(presentScan(scan))}${EVENT_END}`;
+const event = (scan: AnyScan, addresses: RepoAddressScheme): string =>
+  `${DATA_FIELD}${JSON.stringify(presentScan(scan, addresses))}${EVENT_END}`;
 
 type ServerOptions = {
   readonly service: ScanService;
   readonly logger: Logger;
+  readonly addresses: RepoAddressScheme; // how a pasted repository address is read, and written back in each answer
   readonly page?: BuiltPage | undefined; // the built page, served from the same origin; none serves the API alone
 };
 
@@ -150,30 +151,30 @@ function refuseOtherHosts(app: FastifyInstance): void {
   });
 }
 
-function startScanRoute(app: FastifyInstance, service: ScanService): void {
+function startScanRoute(app: FastifyInstance, service: ScanService, addresses: RepoAddressScheme): void {
   app.post<StartRequest>("/api/scans", { schema: { body: CREATE_BODY } }, (request, reply) => {
-    const { scan, outcome } = service.start(parseRepoUrl(request.body.url));
-    return reply.code(START_STATUS[outcome]).header("location", `/api/scans/${scan.id.value}`).send(presentScan(scan));
+    const { scan, outcome } = service.start(addresses.parse(request.body.url));
+    return reply.code(START_STATUS[outcome]).header("location", `/api/scans/${scan.id.value}`).send(presentScan(scan, addresses));
   });
 }
 
-function getScanRoute(app: FastifyInstance, service: ScanService): void {
-  app.get<ScanRequest>("/api/scans/:id", (request) => presentScan(service.get(request.params.id)));
+function getScanRoute(app: FastifyInstance, service: ScanService, addresses: RepoAddressScheme): void {
+  app.get<ScanRequest>("/api/scans/:id", (request) => presentScan(service.get(request.params.id), addresses));
 }
 
 // The current state at once, then every change, ending with the scan. The get comes first, so an unknown id
 // goes through the error handler; there is no await between it and watch, so no change slips in between.
-function scanEventsRoute(app: FastifyInstance, service: ScanService): void {
+function scanEventsRoute(app: FastifyInstance, service: ScanService, addresses: RepoAddressScheme): void {
   app.get<ScanRequest>("/api/scans/:id/events", (request, reply) => {
     const { id } = request.params;
     const current = service.get(id);
     reply.hijack();
     const stream = reply.raw;
     stream.writeHead(Status.Ok, { "content-type": EVENT_STREAM, "cache-control": NO_CACHE });
-    stream.write(event(current));
+    stream.write(event(current, addresses));
     if (current.ended) return void stream.end();
     const stop = service.watch(id, (scan) => {
-      stream.write(event(scan));
+      stream.write(event(scan, addresses));
       if (!scan.ended) return;
       stop();
       stream.end();
@@ -194,7 +195,7 @@ function pageRoutes(app: FastifyInstance, page: BuiltPage | undefined): void {
 }
 
 // The HTTP routes over ScanService, each part registered on the one instance in this order.
-export function buildServer({ service, logger, page }: ServerOptions): FastifyInstance {
+export function buildServer({ service, logger, addresses, page }: ServerOptions): FastifyInstance {
   // Without coercion, a URL that is not a string fails the schema instead of being turned into one. Without
   // removeAdditional, an extra key fails it instead of being dropped.
   const app = Fastify({
@@ -203,9 +204,9 @@ export function buildServer({ service, logger, page }: ServerOptions): FastifyIn
   });
   handleErrors(app, logger);
   refuseOtherHosts(app);
-  startScanRoute(app, service);
-  getScanRoute(app, service);
-  scanEventsRoute(app, service);
+  startScanRoute(app, service, addresses);
+  getScanRoute(app, service, addresses);
+  scanEventsRoute(app, service, addresses);
   pageRoutes(app, page);
   return app;
 }
