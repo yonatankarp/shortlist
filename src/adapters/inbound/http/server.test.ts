@@ -283,7 +283,7 @@ describe("Requirement: Progress is streamed as server-sent events", () => {
 });
 
 // What a listening server answered: its status and its JSON body.
-type HostAnswer = { readonly status: number; readonly body: unknown };
+type HostAnswer = { readonly status: number; readonly body: Readonly<Record<string, unknown>> };
 
 // A GET to a listening server with the Host header given; {port} is the port it listens on.
 async function withHost(host: string): Promise<HostAnswer> {
@@ -315,7 +315,7 @@ describe("Requirement: Only this machine's own host names are answered", () => {
     for (const host of ["evil.example:{port}", "127.0.0.1.evil.example:{port}", "127.0.0.1:1", "localhost", "127.0.0.1"]) {
       const { status, body } = await withHost(host);
       assert.equal(status, 403, host);
-      assert.deepEqual(Object.keys(body as object), ["message"]);
+      assert.deepEqual(Object.keys(body), ["message"]);
     }
   });
 });
