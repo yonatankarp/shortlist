@@ -1,7 +1,7 @@
 import { InvalidRepoRef, type RepoAddressScheme, RepoRef } from "../../domain/repo-ref.ts";
 
 const HOST = "github.com";
-const EXAMPLE = "https://github.com/expressjs/express";
+const EXAMPLE = `https://${HOST}/expressjs/express`;
 const WEB_PROTOCOLS: readonly string[] = Object.freeze(["https:", "http:"]);
 const NOT_A_WEB_ADDRESS = `This is not a web address. Paste the repository's URL, for example ${EXAMPLE}.`;
 
@@ -10,6 +10,7 @@ const NOT_A_WEB_ADDRESS = `This is not a web address. Paste the repository's URL
 export const gitHubAddressScheme: RepoAddressScheme = Object.freeze<RepoAddressScheme>({
   parse,
   addressOf: ({ owner, name }) => `${HOST}/${owner}/${name}`,
+  example: `https://${HOST}/owner/name`,
 });
 
 // Without a scheme, a reference whose first part is a host name (it has a dot) is read as https.
