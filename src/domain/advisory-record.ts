@@ -1,7 +1,8 @@
 import { AdvisoryMatch, type AffectedRange } from "./finding.ts";
 import type { Dependency } from "./lockfile.ts";
 import type { Severity } from "./severity.ts";
-import { ADVISORY_SKIP_RULES, type AdvisoryCause, type SkippedAdvisory, SkippedKind } from "./skipped.ts";
+import { ADVISORY_SKIP_RULES } from "./advisory-skip-rules.ts";
+import { type AdvisoryCause, type SkippedAdvisory, SkippedKind } from "./skipped.ts";
 
 // One advisory source's id rules. Declared here, implemented next to that source's adapter and passed in, as a
 // VersionScheme is, so the domain knows no source's id format.
@@ -128,7 +129,7 @@ export class DependencyAdvisories {
     const ruled = records.map((record) => ({ record, rule: ADVISORY_SKIP_RULES.find(({ cause }) => record.causes.includes(cause)) }));
     return DependencyAdvisories.of({
       dependency,
-      advisories: ruled.flatMap(({ record, rule }) => rule?.outcome.advisoriesOf(record) ?? record.advisories),
+      advisories: ruled.flatMap(({ record, rule }) => rule?.outcome.advisoriesOf(record.advisories) ?? record.advisories),
       skipped: ruled.flatMap(({ record, rule }) => (rule ? [{ id: record.id, kind: rule.cause }] : [])),
     });
   }

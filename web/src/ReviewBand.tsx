@@ -1,8 +1,9 @@
-import type { BarPart } from "../../src/adapters/inbound/http/phrase.ts";
+import type { BarPart } from "../../src/adapters/inbound/http/bar-parts.ts";
 import type { PlanView, ReportView, ScanView } from "../../src/adapters/inbound/http/present.ts";
 import { Fragment } from "react";
-import { Commands } from "./Changes.tsx";
-import { Disclosure, MIN_PART_WIDTH, Title } from "./ui.tsx";
+import { Commands } from "./Commands.tsx";
+import { partStyle } from "./bar.ts";
+import { Disclosure, Title } from "./ui.tsx";
 
 type Verdict = ReportView["verdict"];
 
@@ -70,7 +71,7 @@ function Split({ parts }: SplitProps) {
     <div className="split">
       <div className="track" role="img" aria-label={shown.map(({ count, label }) => `${count} ${label}`).join(", ")}>
         {shown.map(({ part, count }) => (
-          <i key={part} data-part={part} style={{ flexGrow: count, minWidth: MIN_PART_WIDTH }} />
+          <i key={part} data-part={part} style={partStyle(count)} />
         ))}
       </div>
       <p className="legend">
