@@ -5,7 +5,7 @@ export const scanIdInUrl = (): string | undefined => /^\/scans\/(?<id>[^/]+)$/.e
 
 // Development only: mock mode's ?mock and ?speed stay on every address the page goes to, so a reload or
 // back and forward stay in the scenario.
-const KEPT = import.meta.env.DEV ? ["mock", "speed"] : [];
+const KEPT: readonly string[] = Object.freeze(import.meta.env.DEV ? ["mock", "speed"] : []);
 
 // The address of `path`, with the query parameters the page keeps.
 export function address(path: string): string {
