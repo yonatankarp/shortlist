@@ -21,7 +21,7 @@ import {
   shortReasonText,
   type Tone,
   tone,
-  WARNING,
+  warningOf,
 } from "./change-phrase.ts";
 import {
   type BarPart,
@@ -148,7 +148,7 @@ function presentChange(change: AnyChange): ChangeView {
     how: howText(change),
     more: moreText(change),
     note: changeNote(change),
-    warning: change.items.some(({ action }) => action.malicious) ? WARNING : undefined,
+    warning: warningOf(change),
     packages: Object.freeze(change.items.map(presentItem)),
   });
 }
