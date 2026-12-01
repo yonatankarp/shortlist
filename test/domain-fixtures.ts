@@ -1,7 +1,7 @@
 // Named situations from the npm ecosystem, built with the builders in domain-support.ts. A test that describes one of
-// them uses it; a test of a rule's edge cases builds its own minimal case. Each takes a variant for a test
-// that needs one. Each models one advisory of its package: its id, aliases, severity and ranges as OSV.dev publishes
-// them, and the versions and dependency ranges as the npm registry lists them.
+// them uses it; a test of a rule's edge cases builds its own minimal case. Each takes a variant for a test that needs
+// one. Each models one advisory of its package: its id, aliases, severity and ranges as OSV.dev publishes them, and
+// the versions and dependency ranges as the npm registry lists them.
 import { AffectedRange, type Finding } from "../src/domain/finding.ts";
 import { Severity } from "../src/domain/severity.ts";
 import { finding, type FindingSpec, fixedIn, malicious, type RegistryListing, v, way } from "./domain-support.ts";
@@ -81,6 +81,19 @@ export const flatmapStreamViaEventStream = (variant: FindingSpec = {}): Finding 
     id: "MAL-2025-20690",
     direct: false,
     ways: [way("event-stream@3.3.6 3.3.6", "flatmap-stream@0.1.1 ^0.1.0")],
+    ...variant,
+  });
+
+// qs 6.5.2, moderate, comes in through express 4.0.0, which pins it, so only an express release can bring 6.5.3, its fix.
+export const qsViaExpress = (variant: FindingSpec = {}): Finding =>
+  finding({
+    name: "qs",
+    version: "6.5.2",
+    severity: Severity.Moderate,
+    direct: false,
+    ways: [way("express@4.0.0 ^4.0.0", "qs@6.5.2 6.5.2")],
+    wanted: ["6.5.2"],
+    ranges: fixedIn("6.5.3"),
     ...variant,
   });
 
