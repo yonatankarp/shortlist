@@ -2,8 +2,8 @@ import { isRecord } from "../json.ts";
 
 // The dependency lists a package lists what it requires in: those of the root of a lockfile, and those of an installed
 // package, which the registry lists for each release too.
-export const ROOT_LISTS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"] as const;
-export const ENTRY_LISTS = ["dependencies", "optionalDependencies", "peerDependencies"] as const;
+export const ROOT_LISTS = Object.freeze(["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"] as const);
+export const ENTRY_LISTS = Object.freeze(["dependencies", "optionalDependencies", "peerDependencies"] as const);
 
 // The entry's dependency lists of these kinds, those that are objects.
 function listsIn(entry: unknown, lists: readonly string[]): Record<string, unknown>[] {
