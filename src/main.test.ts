@@ -74,6 +74,17 @@ describe("the composition root", () => {
     assert.deepEqual(await response.json(), { message: "No scan has this id." });
   });
 
+  test("reads a repository URL as a github.com address", { timeout: START_TIMEOUT_MS }, async (t) => {
+    const port = await freePort();
+    const server = serve({ PORT: String(port) });
+    t.after(() => stop(server));
+    const address = await addressOf(server);
+    const body = JSON.stringify({ url: "https://example.com/acme/shop" });
+    const response = await fetch(`${address}/api/scans`, { method: "POST", headers: { "content-type": "application/json" }, body });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).message, /^Only github\.com repositories can be scanned/);
+  });
+
   test("with a model, reads the summary prompt beside its adapter and starts", { timeout: START_TIMEOUT_MS }, async (t) => {
     const port = await freePort();
     const server = serve({ PORT: String(port), LLM_MODEL: "test-model" });
