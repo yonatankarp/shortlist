@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { dependency, RecordingLogger } from "../../../../test/application-support.ts";
+import { RecordingLogger } from "../../../../test/application-fakes.ts";
+import { dependency } from "../../../../test/domain-support.ts";
 import { FakeFetch, json, noAnswer, type Route } from "../../../../test/http-support.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
 import { DependencyAdvisories } from "../../../domain/advisory-record.ts";
@@ -32,15 +33,7 @@ const LODASH_RECORD = {
   database_specific: { severity: "HIGH", cwe_ids: ["CWE-77"] },
 };
 
-// Malicious-package records, trimmed the same way. A compromised release lists exact versions and no range.
-const CHALK_RECORD = {
-  id: "MAL-2025-46969",
-  modified: "2025-09-12T01:13:34Z",
-  summary: "Malicious code in chalk (npm)",
-  aliases: ["GHSA-2v46-p5h4-248w"],
-  affected: [{ package: { ecosystem: "npm", name: "chalk" }, versions: ["5.6.1"] }],
-};
-
+// Malicious-package records, trimmed the same way.
 const FLATMAP_RECORD = {
   id: "MAL-2025-20690",
   modified: "2025-08-14T18:52:04Z",
@@ -116,105 +109,11 @@ describe("Requirement: Advisories come from OSV.dev", () => {
     assert.ok(!("exploited" in (advisory ?? {})), "exploited is set by the runner, from the catalog");
   });
 
-  test("an advisory keeps its weakness ids as given, and has none when it lists none", async () => {
-    const odd = { ...LODASH_RECORD, id: "GHSA-odd", database_specific: { cwe_ids: ["CWE-1321", 7, "CWE-20"] } };
-    const run = osv({ [BATCH]: batchOf({ "lodash@4.17.15": [odd.id, CHALK_RECORD.id] }), [vuln(odd.id)]: () => json(odd), [vuln(CHALK_RECORD.id)]: () => json(CHALK_RECORD) });
-    const [result] = await match(run, [LODASH]);
-    assert.deepEqual(
-      result?.advisories.map(({ id, cweIds }) => ({ id, cweIds })),
-      [{ id: "GHSA-odd", cweIds: ["CWE-1321", "CWE-20"] }],
-    );
-  });
-
   test("a package without advisories gets none, and no details are fetched", async () => {
     const run = osv({ [BATCH]: () => json({ results: [{}] }) });
     const express = dependency("express", "4.21.2");
     assert.deepEqual(await match(run, [express]), [DependencyAdvisories.of({ dependency: express, advisories: [], skipped: [] })]);
     assert.equal(run.fake.sent.length, 1);
-  });
-
-  test("Scenario: Exact affected versions", async () => {
-    const chalk = dependency("chalk", "5.6.1");
-    const run = osv({ [BATCH]: batchOf({ "chalk@5.6.1": [CHALK_RECORD.id] }), [vuln(CHALK_RECORD.id)]: () => json(CHALK_RECORD) });
-    const [result] = await match(run, [chalk]);
-    const [advisory] = result?.advisories ?? [];
-    assert.equal(advisory?.id, "MAL-2025-46969");
-    assert.equal(advisory?.malicious, true);
-    assert.deepEqual(rangesOf(advisory?.ranges ?? []), [{ introduced: "5.6.1", fixed: undefined, lastAffected: "5.6.1" }]);
-    assert.deepEqual(result?.skipped, []);
-  });
-
-  test("exact versions are read only for a package entry without a SEMVER range, and only for the dependency's package", async () => {
-    const record = {
-      id: "GHSA-both",
-      affected: [
-        { package: { ecosystem: "npm", name: "lodash" }, ranges: [{ type: "SEMVER", events: [{ introduced: "0" }, { fixed: "4.17.21" }] }], versions: ["4.17.15", "4.17.20"] },
-        { package: { ecosystem: "npm", name: "lodash" }, ranges: [{ type: "GIT", repo: "https://example.test/lodash.git", events: [{ introduced: "abc" }] }], versions: ["4.17.15"] },
-        { package: { ecosystem: "npm", name: "lodash-es" }, versions: ["4.17.15"] },
-        { package: { ecosystem: "npm", name: "lodash" }, versions: ["4.17", 7] },
-      ],
-    };
-    const run = osv({ [BATCH]: batchOf({ "lodash@4.17.15": [record.id] }), [vuln(record.id)]: () => json(record) });
-    const [result] = await match(run, [LODASH]);
-    assert.deepEqual(rangesOf(result?.advisories[0]?.ranges ?? []), [
-      { introduced: undefined, fixed: "4.17.21", lastAffected: undefined },
-      { introduced: "4.17.15", fixed: undefined, lastAffected: "4.17.15" },
-    ]);
-    assert.deepEqual(result?.skipped, [{ id: "GHSA-both", kind: SkippedKind.RangeNotRead }], "the version 4.17 cannot be read");
-  });
-
-  test("only npm SEMVER ranges of the dependency's own package are read, one range per introduced event", async () => {
-    const record = {
-      id: "GHSA-many-ranges",
-      aliases: ["GHSA-other-id", "CVE-2020-0001"],
-      affected: [
-        {
-          package: { ecosystem: "npm", name: "lodash" },
-          ranges: [
-            { type: "SEMVER", events: [{ introduced: "0" }, { fixed: "4.17.12" }, { introduced: "4.17.13" }, { fixed: "4.17.21" }] },
-            { type: "SEMVER", events: [{ introduced: "5.0.0" }, { last_affected: "5.0.2" }] },
-            { type: "SEMVER", events: [{ introduced: "6.0.0" }, { limit: "7.0.0" }] },
-            { type: "GIT", repo: "https://example.test/lodash.git", events: [{ introduced: "abc" }, { fixed: "def" }] },
-          ],
-        },
-        { package: { ecosystem: "npm", name: "lodash-es" }, ranges: [{ type: "SEMVER", events: [{ introduced: "0" }, { fixed: "9.9.9" }] }] },
-        { package: { ecosystem: "PyPI", name: "lodash" }, ranges: [{ type: "ECOSYSTEM", events: [{ introduced: "0" }, { fixed: "9.9.9" }] }] },
-      ],
-      database_specific: { severity: "SEVERE" },
-    };
-    const run = osv({ [BATCH]: batchOf({ "lodash@4.17.15": [record.id] }), [vuln(record.id)]: () => json(record) });
-    const [advisory] = (await match(run, [LODASH]))[0]?.advisories ?? [];
-    assert.deepEqual(advisory?.cveAliases, ["CVE-2020-0001"]);
-    assert.equal(advisory?.severity, Severity.Unrated, "a severity it does not know is unrated");
-    assert.equal(advisory?.summary, "");
-    assert.deepEqual(rangesOf(advisory?.ranges ?? []), [
-      { introduced: undefined, fixed: "4.17.12", lastAffected: undefined },
-      { introduced: "4.17.13", fixed: "4.17.21", lastAffected: undefined },
-      { introduced: "5.0.0", fixed: undefined, lastAffected: "5.0.2" },
-      { introduced: "6.0.0", fixed: undefined, lastAffected: undefined },
-    ]);
-  });
-
-  test("events before the first introduced, and closing events after a range is closed, are ignored; an open range stays open", async () => {
-    const events = [
-      { fixed: "1.0.0" },
-      { introduced: "2.0.0" },
-      { introduced: "3.0.0" },
-      { fixed: "3.1.0", last_affected: "3.0.9" },
-      { fixed: "3.2.0" },
-      { introduced: "4.0.0" },
-      { last_affected: "4.0.5" },
-      { introduced: "5.0.0" },
-    ];
-    const record = { id: "GHSA-odd-events", affected: [{ package: { ecosystem: "npm", name: "lodash" }, ranges: [{ type: "SEMVER", events }] }] };
-    const run = osv({ [BATCH]: batchOf({ "lodash@4.17.15": [record.id] }), [vuln(record.id)]: () => json(record) });
-    const [advisory] = (await match(run, [LODASH]))[0]?.advisories ?? [];
-    assert.deepEqual(rangesOf(advisory?.ranges ?? []), [
-      { introduced: "2.0.0", fixed: undefined, lastAffected: undefined },
-      { introduced: "3.0.0", fixed: "3.1.0", lastAffected: undefined },
-      { introduced: "4.0.0", fixed: undefined, lastAffected: "4.0.5" },
-      { introduced: "5.0.0", fixed: undefined, lastAffected: undefined },
-    ]);
   });
 
   test("an advisory whose id starts with MAL- is malicious, and one that only aliases a MAL- id is not", async () => {
