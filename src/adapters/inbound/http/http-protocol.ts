@@ -1,4 +1,4 @@
-// The HTTP facts more than one part of the server answers with.
+// The HTTP facts the server's parts answer with.
 
 // The HTTP status codes this server answers with.
 export const Status = {
