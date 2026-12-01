@@ -1,13 +1,12 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { reportOf } from "../../test/presenter-support.ts";
-import { EJS, GROUNDED } from "../../test/summary-support.ts";
-import { finding, fixedIn, registry, v, way } from "../../test/domain-support.ts";
+import { EJS, GROUNDED, REFRESH_FIRST } from "../../test/summary-support.ts";
+import { finding, fixedIn, registry, v } from "../../test/domain-support.ts";
 import { bsonViaMongodb, ejsTemplateInjection, lodashCommandInjection, MONGODB_RELEASES } from "../../test/domain-fixtures.ts";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { AffectedRange } from "./finding.ts";
 import { prioritize } from "./prioritize.ts";
-import { Severity } from "./severity.ts";
 import type { ScanReport } from "./scan-report.ts";
 import { checkedLines, InvalidSummary, type SummaryLimits } from "./summary-check.ts";
 import { SUMMARY_LIMITS } from "./summary.ts";
@@ -59,11 +58,9 @@ describe("Requirement: The model's plan is grounded", () => {
   });
 
   test("a refresh changes no one package, so it has no marker: [1] is the first change that names one", () => {
-    const minimist = finding({ name: "minimist", version: "1.2.5", severity: Severity.Critical, direct: false, ways: [way("mkdirp@0.5.5 ^0.5.0", "minimist@1.2.5 ^1.2.5")], wanted: ["^1.2.5"], ranges: fixedIn("1.2.6") });
-    const refreshFirst = reportOf([minimist, finding({ name: "marked", version: "0.3.5", ranges: fixedIn("4.0.10") })]);
-    assert.deepEqual(refreshFirst.changes.map(({ kind, name }) => [kind, name]), [["refresh", undefined], ["update", "marked"]]);
-    assert.equal(accepted("Refresh the lockfile, then plan time for [1].", refreshFirst), "Refresh the lockfile, then plan time for marked.");
-    rejected("Then update [2].", refreshFirst);
+    assert.deepEqual(REFRESH_FIRST.changes.map(({ kind, name }) => [kind, name]), [["refresh", undefined], ["update", "marked"]]);
+    assert.equal(accepted("Refresh the lockfile, then plan time for [1].", REFRESH_FIRST), "Refresh the lockfile, then plan time for marked.");
+    rejected("Then update [2].", REFRESH_FIRST);
   });
 
   test("a package name a marker stands for is not checked as a version or an advisory id", () => {
