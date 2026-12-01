@@ -11,7 +11,8 @@ import {
 } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
 import { Difficulty, Releases } from "./change.ts";
-import { MAX_REGISTRY_NAMES, prioritize, rankActions, registryNamesOf, reportOf } from "./prioritize.ts";
+import { prioritize } from "./prioritize.ts";
+import { MAX_REGISTRY_NAMES } from "./registry-names.ts";
 import { Reason, reasonOf } from "./remediation-action.ts";
 import { type ScanReport, Verdict } from "./scan-report.ts";
 import { Severity } from "./severity.ts";
@@ -388,21 +389,8 @@ describe("Requirement: The verdict level", () => {
 });
 
 describe("Requirement: Registry lookups are bounded", () => {
-  test("the urgent changes' names come first, then the can-wait changes', each once, up to the cap", () => {
+  test("prioritize reviews under the default cap", () => {
     const qs = finding({ name: "qs", version: "6.5.2", severity: Severity.Moderate, direct: false, ways: [way("express@4.0.0 ^4.0.0", "qs@6.5.2 6.5.2")], wanted: ["6.5.2"], ranges: fixedIn("6.5.3") });
-    const ranked = rankActions([qs, bsonViaMongodb()], npmVersionScheme);
-    assert.deepEqual(registryNamesOf(ranked, npmVersionScheme, 10), ["mongodb", "mongodb-core", "bson", "express", "qs"]);
-    const capped = registryNamesOf(ranked, npmVersionScheme, 4);
-    assert.deepEqual(capped, ["mongodb", "mongodb-core", "bson", "express"]);
-    assert.ok(Object.isFrozen(capped));
-  });
-
-  test("the review keeps its cap, and counts the changes that name the package itself because their names fell past it", () => {
-    const qs = finding({ name: "qs", version: "6.5.2", severity: Severity.Moderate, direct: false, ways: [way("express@4.0.0 ^4.0.0", "qs@6.5.2 6.5.2")], wanted: ["6.5.2"], ranges: fixedIn("6.5.3") });
-    const ranked = rankActions([qs, bsonViaMongodb()], npmVersionScheme);
-    const pastCap = (max: number) => reportOf(ranked, 2, [], npmVersionScheme, Releases.none(), max);
-    assert.deepEqual([0, 3, 10].map((max) => pastCap(max).changesPastCap), [2, 1, 0], "both lists count; a name asked for but not read does not");
-    assert.equal(pastCap(3).maxRegistryNames, 3);
     assert.equal(prioritize([qs], 1, [], npmVersionScheme, Releases.none()).maxRegistryNames, MAX_REGISTRY_NAMES);
   });
 });

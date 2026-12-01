@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { RecordingLogger } from "../../../../test/application-support.ts";
+import { RecordingLogger } from "../../../../test/application-fakes.ts";
 import { v } from "../../../../test/domain-support.ts";
 import { FakeFetch, json, noAnswer, type Route } from "../../../../test/http-support.ts";
 import type { ReleaseCache } from "../../../application/ports.ts";
