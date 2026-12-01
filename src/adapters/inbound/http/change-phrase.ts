@@ -171,8 +171,8 @@ const PACKAGE_HOW: readonly HowRule[] = Object.freeze([
       return `Update ${parentsOf(change)} to a version that allows ${name} ${to?.value}, or override ${name} to ${to?.value}.`;
     },
   },
-  { applies: ({ top }: Change) => top.malicious && top.direct, how: ({ name }: Change) => `Run \`npm uninstall ${name}\`.` },
-  { applies: ({ top }: Change) => top.malicious, how: (change: Change) => `Remove ${parentsOf(change)}, which bring it in.` },
+  { applies: ({ removes }: Change) => removes?.direct === true, how: ({ name }: Change) => `Run \`npm uninstall ${name}\`.` },
+  { applies: ({ removes }: Change) => removes !== undefined, how: (change: Change) => `Remove ${parentsOf(change)}, which bring it in.` },
 ]);
 
 function packageHow(change: Change): string {

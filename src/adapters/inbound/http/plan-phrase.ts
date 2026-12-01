@@ -1,4 +1,4 @@
-import { type AnyChange, type Change, ChangeKind, fullyFixes } from "../../../domain/change.ts";
+import { type AnyChange, type Change, ChangeKind } from "../../../domain/change.ts";
 import {
   type AnyPlanLine,
   type BlockedLine,
@@ -8,6 +8,7 @@ import {
   PlanLineKind,
   type QuickWinsLine,
   type RiskLine,
+  type TodayLine,
   type WaitingLine,
 } from "../../../domain/plan.ts";
 import type { RemediationAction } from "../../../domain/remediation-action.ts";
@@ -43,12 +44,11 @@ const namesWhere = (changes: readonly Change[], has: (action: RemediationAction)
   ...new Set(changes.flatMap(({ items }) => items.filter(({ action }) => has(action)).map(({ action }) => action.name))),
 ];
 
-// What to do today: remove a malicious package and rotate secrets, fix what is exploited, or else the first change.
-function todayText(changes: readonly AnyChange[]): string {
-  const parts = [removalText(changes), exploitedText(changes)].filter((part) => part !== undefined);
-  const [first] = changes;
-  if (parts.length === 0 && first) return FIRST_CHANGE[first.kind](first);
-  return parts.join("; ");
+// What to do today: the first change when nothing alarms, or else remove a malicious package and rotate secrets, and
+// fix what is exploited.
+function todayText({ changes, first }: TodayLine): string {
+  if (first) return FIRST_CHANGE[first.kind](first);
+  return [removalText(changes), exploitedText(changes)].filter((part) => part !== undefined).join("; ");
 }
 
 // Removing the malicious packages, and rotating the secrets their install scripts may have read.
@@ -79,9 +79,8 @@ function exploitedSubject(fixing: readonly Change[]): string {
 }
 
 // A refresh with what it fixes on every way in.
-function firstRefreshText({ items }: Change): string {
-  const fixed = items.filter(fullyFixes).length;
-  const fixes = fixed > 0 ? `, which fixes ${plural(fixed, "package", "packages")}` : "";
+function firstRefreshText({ refreshed }: Change): string {
+  const fixes = refreshed > 0 ? `, which fixes ${plural(refreshed, "package", "packages")}` : "";
   return `refresh package-lock.json with \`npm update\`${fixes}`;
 }
 
@@ -148,7 +147,7 @@ function lineText(line: AnyPlanLine): string {
     case PlanLineKind.Waiting:
       return waitingText(line);
     case PlanLineKind.Today:
-      return `Today: ${todayText(line.changes)}.`;
+      return `Today: ${todayText(line)}.`;
     case PlanLineKind.QuickWins:
       return quickWinsText(line);
     case PlanLineKind.NeedsWork:
