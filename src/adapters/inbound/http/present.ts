@@ -1,11 +1,11 @@
 import type { Advisory } from "../../../domain/finding.ts";
 import { type AnyChange, type ChangeItem, type Difficulty, Group } from "../../../domain/change.ts";
 import { type AnyScan, type FailedStep, NotStarted, ScanKind, type ScanStep, STEPS } from "../../../domain/scan.ts";
+import type { RepoAddressScheme } from "../../../domain/repo-ref.ts";
 import type { ScanReport, Verdict } from "../../../domain/scan-report.ts";
 import type { Skipped } from "../../../domain/skipped.ts";
 import { Summary } from "../../../domain/summary.ts";
 import { unreachable } from "../../../domain/unreachable.ts";
-import { repoUrl } from "../repo-url.ts";
 import {
   changeNote,
   changeTitle,
@@ -203,20 +203,20 @@ export function presentReport(report: ScanReport, summary: Summary = Summary.pla
 
 const presentStep = (step: ScanStep): StepView => Object.freeze({ step, label: STEP_LABEL[step] });
 
-export function presentScan(scan: AnyScan): ScanView {
+export function presentScan(scan: AnyScan, addresses: RepoAddressScheme): ScanView {
   const { owner, name } = scan.repo;
   return Object.freeze({
     id: scan.id.value,
-    repo: Object.freeze({ owner, name, url: repoUrl(scan.repo) }),
+    repo: Object.freeze({ owner, name, url: addresses.addressOf(scan.repo) }),
     status: scan.kind,
     ended: scan.ended,
     steps: Object.freeze(STEPS.map(presentStep)),
-    ...presentProgress(scan),
+    ...presentProgress(scan, addresses),
   });
 }
 
 // An adapter's own format: each status adds its own keys, so the switch narrows the scan to its kind.
-function presentProgress(scan: AnyScan): ProgressView {
+function presentProgress(scan: AnyScan, addresses: RepoAddressScheme): ProgressView {
   switch (scan.kind) {
     case ScanKind.Queued:
       return { stepIndex: undefined, reason: undefined, report: undefined };
@@ -225,7 +225,7 @@ function presentProgress(scan: AnyScan): ProgressView {
     case ScanKind.Completed:
       return { stepIndex: stepIndexOf(scan.step), reason: undefined, report: presentReport(scan.report, scan.summary) };
     case ScanKind.Failed:
-      return { stepIndex: stepIndexOf(scan.step), reason: scan.failure.match(failureReasons(scan.repo)), report: undefined };
+      return { stepIndex: stepIndexOf(scan.step), reason: scan.failure.match(failureReasons(scan.repo, addresses)), report: undefined };
     default:
       return unreachable(scan);
   }
