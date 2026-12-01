@@ -1,31 +1,23 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
-import Fastify from "fastify";
-import { ended, FakeLockfileSource, lockfile, NO_SCAN_HAS_THIS_ID, type Setup, setup, until } from "../../../../test/application-support.ts";
-import { statesOf } from "../../../../test/http-support.ts";
-import { type Api, events, startedId } from "../../../../test/server-support.ts";
+import { ended, FakeLockfileSource, lockfile, NO_SCAN_HAS_THIS_ID, type Setup, until } from "../../../../test/application-support.ts";
+import { type Api, events, scanApi, startedId, statesOf } from "../../../../test/server-support.ts";
 import type { LockfileContents } from "../../../domain/lockfile.ts";
 import { ScanKind } from "../../../domain/scan.ts";
 import { gitHubAddressScheme } from "../github-address.ts";
-import { errorAnswers } from "./error-answers.ts";
 import { eventStream } from "./event-stream.ts";
-import { scanRoutes } from "./scan-routes.ts";
 import { LISTEN_HOST } from "./server.ts";
 
 // A real socket closes on its own time, so a test of one waits on the clock: polling this often, up to this long.
 const SOCKET_POLL_MS = 10;
 const SOCKET_CLOSE_MS = 1000;
 
-// The event stream over the wired use cases, with the scan API that starts the scans it follows, and the error
-// answers its refusals need.
+// The event stream over the scan API, which starts the scans it follows.
 function api(given: Setup = {}): Api {
-  const wired = setup(given);
-  const app = Fastify();
-  errorAnswers(app, wired.logger, gitHubAddressScheme);
-  scanRoutes(app, wired.service, gitHubAddressScheme);
-  eventStream(app, wired.service, gitHubAddressScheme);
-  return { ...wired, app };
+  const wired = scanApi(given);
+  eventStream(wired.app, wired.service, gitHubAddressScheme);
+  return wired;
 }
 
 describe("Requirement: Progress is streamed as server-sent events", () => {

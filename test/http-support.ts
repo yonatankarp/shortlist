@@ -1,7 +1,5 @@
 // Hand-written HTTP helpers for adapter tests: a fetch that answers from recorded or handwritten responses, never
-// the network, and a reader for the event stream the server sends.
-import assert from "node:assert/strict";
-import type { ScanView } from "../src/adapters/inbound/http/present.ts";
+// the network.
 
 export type SentRequest = { readonly url: string; readonly method: string; readonly headers: Headers; readonly body: unknown; readonly signal: AbortSignal | undefined };
 
@@ -38,16 +36,3 @@ export const json = (body: unknown, status = 200, headers: Record<string, string
 // Never answers, but gives up when the request's signal aborts, as fetch does.
 export const noAnswer: Route = ({ signal }) =>
   new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason), { once: true }));
-
-const DATA_FIELD = "data: "; // how a server-sent event's data line starts
-const EVENT_END = "\n\n"; // a blank line ends each event
-
-// The states an event stream sent, in order.
-export const statesOf = (body: string): ScanView[] =>
-  body
-    .split(EVENT_END)
-    .filter(Boolean)
-    .map((event) => {
-      assert.ok(event.startsWith(DATA_FIELD), event);
-      return JSON.parse(event.slice(DATA_FIELD.length)) as ScanView;
-    });

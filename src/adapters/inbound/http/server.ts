@@ -7,14 +7,13 @@ import { errorAnswers } from "./error-answers.ts";
 import { eventStream } from "./event-stream.ts";
 import { localOnly } from "./local-only.ts";
 import { pageFiles } from "./page-files.ts";
+import { BODY_LIMIT } from "./scan-request.ts";
 import { scanRoutes } from "./scan-routes.ts";
 
 // The default of the port config.ts reads from PORT.
 export const DEFAULT_PORT = 3000;
 // The API has no authentication, so it listens on this machine only.
 export const LISTEN_HOST = "127.0.0.1";
-
-const BODY_LIMIT = 4 * 1024; // a URL of at most MAX_URL_LENGTH characters, as JSON
 
 type ServerOptions = {
   readonly service: ScanService;
