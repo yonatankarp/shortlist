@@ -1,12 +1,11 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { RecordingLogger } from "../../../../test/application-fakes.ts";
-import { dependency } from "../../../../test/domain-support.ts";
+import { dependency, rangesOf } from "../../../../test/domain-support.ts";
 import { FakeFetch, json, noAnswer, type Route } from "../../../../test/http-support.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
 import { DependencyAdvisories } from "../../../domain/advisory-record.ts";
 import { DataSource, FailureKind } from "../../../domain/failure.ts";
-import type { AffectedRange } from "../../../domain/finding.ts";
 import type { Dependency } from "../../../domain/lockfile.ts";
 import { SkippedKind } from "../../../domain/skipped.ts";
 import { Severity } from "../../../domain/severity.ts";
@@ -86,10 +85,6 @@ function batchOf(idsByPackage: Record<string, string[]>): Route {
     const { queries } = body as QueryBatch;
     return json({ results: queries.map((query) => ({ vulns: (idsByPackage[`${query.package.name}@${query.version}`] ?? []).map((id) => ({ id, modified: "2024-03-01T00:00:00Z" })) })) });
   };
-}
-
-function rangesOf(ranges: readonly AffectedRange[]) {
-  return ranges.map(({ introduced, fixed, lastAffected }) => ({ introduced: introduced?.value, fixed: fixed?.value, lastAffected: lastAffected?.value }));
 }
 
 describe("Requirement: Advisories come from OSV.dev", () => {
