@@ -1,7 +1,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import Fastify from "fastify";
-import { NO_SCAN_HAS_THIS_ID, setup } from "../../../../test/application-support.ts";
+import { NO_SCAN_HAS_THIS_ID } from "../../../../test/application-fakes.ts";
+import { setup } from "../../../../test/application-support.ts";
 import { type App, builtPage, INDEX, SCRIPT } from "../../../../test/server-support.ts";
 import { gitHubAddressScheme } from "../github-address.ts";
 import { type BuiltPage, readBuiltPage } from "./built-page.ts";

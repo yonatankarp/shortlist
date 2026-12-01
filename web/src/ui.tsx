@@ -38,9 +38,6 @@ export const CROSS = "M7 7l10 10M17 7 7 17";
 export const WARN = "M12 3.8 2.6 20h18.8L12 3.8zM12 10v4.4M12 17.4v.2";
 const CHEVRON = "M9 5.5 15.5 12 9 18.5";
 
-// The least width of a part of a proportion bar, so one skipped item still shows beside hundreds of the others.
-export const MIN_PART_WIDTH = "4px";
-
 type IconProps = { readonly d: string; readonly className?: string };
 
 export function Icon({ d, className = "icon" }: IconProps) {

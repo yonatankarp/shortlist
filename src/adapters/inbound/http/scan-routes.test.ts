@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { ended, FakeAdvisorySource, FakeLockfileSource, until } from "../../../../test/application-support.ts";
+import { FakeAdvisorySource, FakeLockfileSource } from "../../../../test/application-fakes.ts";
+import { ended, until } from "../../../../test/application-support.ts";
 import { read, scanApi as api, start, startedId } from "../../../../test/server-support.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
 import { NoLockfileFailure } from "../../../domain/failure.ts";

@@ -3,50 +3,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import type { ScanView } from "../../src/adapters/inbound/http/present.ts";
 import { completed, failed, finding, OSV_DOWN, queued, running, scanId } from "../../test/page-fixtures.ts";
 import type { ScanApi } from "./api.ts";
-import { App, BEAT } from "./App.tsx";
-import { marks, steps, submitUrl } from "./test-support.ts";
+import { App } from "./App.tsx";
+import { BEAT } from "./use-followed.ts";
+import { FakeScanApi, marks, steps, submitUrl } from "./test-support.ts";
 
 const NO_LOCKFILE = "No package-lock.json at the repository root. Only npm's package-lock.json is read: run npm install, commit package-lock.json and scan again.";
-
-type Watcher = { readonly id: string; readonly onScan: (scan: ScanView) => void; readonly onGone: () => void; closed: boolean };
-
-// A hand-written ScanApi: the test sends the states a stream would, to the newest watcher.
-class FakeScanApi implements ScanApi {
-  readonly started: string[] = [];
-  readonly watchers: Watcher[] = [];
-  readonly #start: (url: string) => Promise<ScanView>;
-
-  constructor(start: (url: string) => Promise<ScanView> = () => Promise.reject(new Error("start was not expected"))) {
-    this.#start = start;
-  }
-
-  start = (url: string): Promise<ScanView> => {
-    this.started.push(url);
-    return this.#start(url);
-  };
-
-  watch = (id: string, onScan: (scan: ScanView) => void, onGone: () => void): (() => void) => {
-    const watcher: Watcher = { id, onScan, onGone, closed: false };
-    this.watchers.push(watcher);
-    return () => {
-      watcher.closed = true;
-    };
-  };
-
-  #open(): Watcher {
-    const watcher = this.watchers.findLast(({ closed }) => !closed);
-    if (!watcher) throw new Error("the page follows no stream");
-    return watcher;
-  }
-
-  send(scan: ScanView): void {
-    act(() => this.#open().onScan(scan));
-  }
-
-  gone(): void {
-    act(() => this.#open().onGone());
-  }
-}
 
 const openAt = (id?: string, search = "") => history.replaceState(null, "", `${id ? `/scans/${id}` : "/"}${search}`);
 const show = (api: ScanApi) => render(<App api={api} />);

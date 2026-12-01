@@ -1,11 +1,13 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { EXAMPLE_ADDRESSES, finding, fixedIn, malicious, v } from "../../../../test/domain-support.ts";
+import { finding, fixedIn, malicious, v } from "../../../../test/domain-support.ts";
+import { EXAMPLE_ADDRESSES } from "../../../../test/example-addresses.ts";
 import { bsonUnderMongodb, MONGODB, MONGODB_RELEASES, nested } from "../../../../test/presenter-support.ts";
 import { DataSource, RepositoryNotFoundFailure, SourceUnavailableFailure } from "../../../domain/failure.ts";
 import { AffectedRange, type Finding } from "../../../domain/finding.ts";
 import { Releases } from "../../../domain/change.ts";
-import { prioritize, rankActions, reportOf } from "../../../domain/prioritize.ts";
+import { reportOf } from "../../../domain/build-report.ts";
+import { prioritize, rankActions } from "../../../domain/prioritize.ts";
 import { RepoRef } from "../../../domain/repo-ref.ts";
 import { type AnyScan, Scan } from "../../../domain/scan.ts";
 import { ScanId } from "../../../domain/scan-id.ts";
