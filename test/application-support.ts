@@ -135,7 +135,7 @@ export class RecordingLogger implements Logger {
   }
 }
 
-// The ScanRepository port in a few lines, so the use cases are tested without the in-memory adapter.
+// The ScanRepository port in a few lines, so the use cases and the HTTP routes are tested without the in-memory adapter.
 export class FakeScanRepository implements ScanRepository {
   readonly #scans = new Map<string, AnyScan>();
   readonly #listeners = new Map<string, ((scan: AnyScan) => void)[]>();
@@ -157,9 +157,14 @@ export class FakeScanRepository implements ScanRepository {
     this.#listeners.set(id, [...(this.#listeners.get(id) ?? []), listener]);
     return () => this.#listeners.set(id, (this.#listeners.get(id) ?? []).filter((each) => each !== listener));
   }
+
+  // How many watchers are listening, over all ids.
+  get watching(): number {
+    return [...this.#listeners.values()].reduce((total, listeners) => total + listeners.length, 0);
+  }
 }
 
-type Setup = {
+export type Setup = {
   lockfiles?: LockfileSource;
   advisories?: AdvisorySource;
   catalog?: ExploitedCatalog;
@@ -169,6 +174,9 @@ type Setup = {
   summaryLimits?: SummaryLimits;
 };
 
+// What setup wires: the use cases over the fake repository, and the logger they write to.
+export type Harness = { readonly service: ScanService; readonly scans: FakeScanRepository; readonly logger: RecordingLogger };
+
 export function setup({
   lockfiles = new FakeLockfileSource(lockfile()),
   advisories = new FakeAdvisorySource(),
@@ -177,7 +185,7 @@ export function setup({
   summarizer,
   maxRegistryNames = MAX_REGISTRY_NAMES,
   summaryLimits = SUMMARY_LIMITS,
-}: Setup = {}) {
+}: Setup = {}): Harness {
   const scans = new FakeScanRepository();
   const logger = new RecordingLogger();
   const runner = new ScanRunner({ scans, lockfiles, advisories, catalog, registry, summarizer, scheme: npmVersionScheme, logger, maxRegistryNames, summaryLimits });
