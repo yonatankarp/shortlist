@@ -29,12 +29,12 @@ const QUERIES_PER_BATCH = 1000; // OSV.dev rejects a querybatch request with mor
 const FROM_FIRST_VERSION = "0"; // an introduced event of "0" means affected from the first version
 const NOT_FOUND = 404;
 
-const SEVERITY: Readonly<Record<string, Severity>> = {
+const SEVERITY: Readonly<Record<string, Severity>> = Object.freeze({
   CRITICAL: Severity.Critical,
   HIGH: Severity.High,
   MODERATE: Severity.Moderate,
   LOW: Severity.Low,
-};
+});
 
 const strings = (value: unknown): readonly string[] =>
   Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
@@ -90,6 +90,7 @@ export class OsvAdvisorySource implements AdvisorySource {
     this.#ids = ids;
     this.#request = Object.freeze({ source: DataSource.AdvisoryDatabase, timeoutMs });
     this.#detailsAtOnce = detailsAtOnce;
+    Object.freeze(this);
   }
 
   async match(dependencies: readonly Dependency[]): Promise<readonly DependencyAdvisories[]> {
@@ -221,19 +222,19 @@ type StartRule = { readonly applies: (raw: string) => boolean; readonly startOf:
 const FROM_FIRST: RangeStart = Object.freeze({});
 
 // How an introduced event reads: the first of these that applies.
-const START_RULES: readonly StartRule[] = [
+const START_RULES: readonly StartRule[] = Object.freeze([
   { applies: (raw) => raw === FROM_FIRST_VERSION, startOf: () => FROM_FIRST },
   { applies: () => true, startOf: (raw) => sideOf(raw, (introduced) => ({ introduced })) },
-];
+]);
 
 type EndRule = { readonly event: string; readonly endOf: (version: SemverVersion) => RangeEnd };
 
-const FIXED: EndRule = { event: "fixed", endOf: (fixed) => ({ fixed }) };
-const LAST_AFFECTED: EndRule = { event: "last_affected", endOf: (lastAffected) => ({ lastAffected }) };
+const FIXED: EndRule = Object.freeze({ event: "fixed", endOf: (fixed: SemverVersion) => ({ fixed }) });
+const LAST_AFFECTED: EndRule = Object.freeze({ event: "last_affected", endOf: (lastAffected: SemverVersion) => ({ lastAffected }) });
 const OPEN: RangeEnd = Object.freeze({});
 
 // The events that close a range, checked in this order on each event after the one that opens it.
-const END_RULES: readonly EndRule[] = [FIXED, LAST_AFFECTED];
+const END_RULES: readonly EndRule[] = Object.freeze([FIXED, LAST_AFFECTED]);
 
 type EntryRule = {
   readonly applies: (entry: Record<string, unknown>) => boolean;
@@ -245,14 +246,14 @@ const semverRangesOf = (entry: Record<string, unknown>): readonly Record<string,
 
 // How an affected entry lists what it affects: the first of these that applies. An entry with no SEMVER range lists
 // the exact versions it affects, as a malicious-package record of one release does: one range each.
-const ENTRY_RULES: readonly EntryRule[] = [
+const ENTRY_RULES: readonly EntryRule[] = Object.freeze([
   {
     applies: (entry) => semverRangesOf(entry).length > 0,
     rangesOf: (entry) =>
       semverRangesOf(entry).flatMap((range) => (Array.isArray(range.events) ? pairsOf(range.events.filter(isRecord)) : [])),
   },
   { applies: () => true, rangesOf: (entry) => strings(entry.versions).map(exactly) },
-];
+]);
 
 const readRangesOf = (entry: Record<string, unknown>): readonly ReadRange[] =>
   ENTRY_RULES.find(({ applies }) => applies(entry))?.rangesOf(entry) ?? [];
