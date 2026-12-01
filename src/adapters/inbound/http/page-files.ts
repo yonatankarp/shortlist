@@ -1,6 +1,6 @@
 import type { FastifyInstance } from "fastify";
 import type { BuiltPage } from "./built-page.ts";
-import { NO_CACHE } from "./shared.ts";
+import { NO_CACHE } from "./http-protocol.ts";
 
 // The page loads only its own files.
 const PAGE_POLICY = "default-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";

@@ -1,7 +1,9 @@
 import type { FastifyInstance } from "fastify";
-import { errorBody, Status } from "./shared.ts";
+import { errorBody } from "./error-answers.ts";
+import { Status } from "./http-protocol.ts";
 
-const WRONG_HOST = "This server answers only requests addressed to 127.0.0.1 or localhost.";
+// The refusal names the host the server listens on, so its words follow the host the guard checks.
+const wrongHost = (listenHost: string): string => `This server answers only requests addressed to ${listenHost} or localhost.`;
 
 // This machine's other names. A page elsewhere can point its host name at 127.0.0.1 (DNS rebinding), but its
 // requests still carry that name in Host.
@@ -16,7 +18,7 @@ export function localOnly(app: FastifyInstance, listenHost: string): void {
     if (address === null || typeof address === "string") return;
     const host = request.headers.host?.toLowerCase();
     if (!localHosts.some((name) => host === `${name}:${address.port}`)) {
-      return reply.code(Status.Forbidden).send(errorBody(WRONG_HOST));
+      return reply.code(Status.Forbidden).send(errorBody(wrongHost(listenHost)));
     }
   });
 }
