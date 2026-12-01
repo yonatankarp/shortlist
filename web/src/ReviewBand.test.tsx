@@ -4,7 +4,7 @@ import type { ScanView } from "../../src/adapters/inbound/http/present.ts";
 import { completed, finding, fixedIn, moderate, PACKAGES_CHECKED, refreshable, Severity, skip, SkippedKind, urgent } from "../../test/page-fixtures.ts";
 import { ReviewBand } from "./ReviewBand.tsx";
 import { barParts, legend } from "./test-support.ts";
-import { MIN_PART_WIDTH } from "./ui.tsx";
+import { MIN_PART_WIDTH } from "./bar.ts";
 
 afterEach(cleanup);
 

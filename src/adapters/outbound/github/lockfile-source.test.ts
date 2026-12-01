@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { dependency, lockfile } from "../../../../test/application-support.ts";
+import { dependency, lockfile } from "../../../../test/domain-support.ts";
 import { FakeFetch, json, type Route } from "../../../../test/http-support.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
 import { DataSource, FailureKind } from "../../../domain/failure.ts";

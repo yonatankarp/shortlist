@@ -1,4 +1,4 @@
-import { MIN_PART_WIDTH } from "./ui.tsx";
+import { partStyle } from "./bar.ts";
 
 // A part of the example's bar and its legend item; `step` is its place in the build, which its classes name.
 type PreviewPart = { readonly step: number; readonly part: string; readonly count: number; readonly label: string };
@@ -21,7 +21,7 @@ export function PreviewBand() {
       <div className="split">
         <div className="track">
           {PARTS.map(({ step, part, count }) => (
-            <i key={part} className={`g${step}`} data-part={part} style={{ flexGrow: count, minWidth: MIN_PART_WIDTH }} />
+            <i key={part} className={`g${step}`} data-part={part} style={partStyle(count)} />
           ))}
         </div>
         <p className="legend">

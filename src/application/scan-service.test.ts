@@ -1,20 +1,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import {
-  completed,
-  dependency,
-  ended,
-  failed,
-  FakeAdvisorySource,
-  FakeCatalog,
-  FakeLockfileSource,
-  FakeRegistry,
-  FakeSummarizer,
-  FIRST_ID,
-  lockfile,
-  setup,
-} from "../../test/application-support.ts";
-import { v } from "../../test/domain-support.ts";
+import { FakeAdvisorySource, FakeCatalog, FakeLockfileSource, FakeRegistry, FakeSummarizer, FIRST_ID } from "../../test/application-fakes.ts";
+import { completed, ended, failed, setup } from "../../test/application-support.ts";
+import { dependency, lockfile, v } from "../../test/domain-support.ts";
 import { DependencyAdvisories } from "../domain/advisory-record.ts";
 import { DataSource, FailureKind, SourceUnavailableFailure } from "../domain/failure.ts";
 import { AdvisoryMatch, AffectedRange } from "../domain/finding.ts";
