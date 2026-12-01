@@ -5,7 +5,9 @@ import { presentScan, type ReportView, type ScanView } from "../src/adapters/inb
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import type { Finding } from "../src/domain/finding.ts";
 import { Releases } from "../src/domain/change.ts";
-import { MAX_REGISTRY_NAMES, rankActions, reportOf } from "../src/domain/prioritize.ts";
+import { reportOf } from "../src/domain/build-report.ts";
+import { rankActions } from "../src/domain/prioritize.ts";
+import { MAX_REGISTRY_NAMES } from "../src/domain/registry-names.ts";
 import { UnexpectedFailure } from "../src/domain/failure.ts";
 import { RepoRef } from "../src/domain/repo-ref.ts";
 import { type QueuedScan, type RunningScan, Scan, STEPS } from "../src/domain/scan.ts";
