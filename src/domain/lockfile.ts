@@ -28,24 +28,31 @@ export class LockfileContents {
 // A way in: the hops from a direct dependency to a package.
 export type Way = readonly Hop[];
 
-type WayOrder = (a: Way, b: Way) => number;
+// A path: the names on a way in, from the direct dependency to the package.
+export type Path = readonly string[];
+
+export const pathOf = (way: Way): Path => way.map(({ name }) => name);
+
+type PathOrder = (a: Path, b: Path) => number;
 
 // Lexicographic over the names, as a walk takes them.
-function byNames(a: Way, b: Way): number {
-  for (const [at, hop] of a.entries()) {
-    const order = compareText(hop.name, b[at]?.name ?? "");
+function byNames(a: Path, b: Path): number {
+  for (const [at, name] of a.entries()) {
+    const order = compareText(name, b[at] ?? "");
     if (order !== 0) return order;
   }
   return 0;
 }
 
-// Ways are ordered by the first rule that tells them apart: the shorter first, then on a tie the first by name.
-const WAY_ORDER: readonly WayOrder[] = [(a, b) => a.length - b.length, byNames];
+// Paths, and so ways, are ordered by the first rule that tells them apart: the shorter first, then on a tie the first
+// by name.
+const PATH_ORDER: readonly PathOrder[] = Object.freeze([(a: Path, b: Path) => a.length - b.length, byNames]);
 
-const compareWays: WayOrder = (a, b) => WAY_ORDER.reduce((order, rule) => order || rule(a, b), 0);
+export const comparePaths: PathOrder = (a, b) => PATH_ORDER.reduce((order, rule) => order || rule(a, b), 0);
 
-// The first of the ways in way order, the first given on a full tie; none when there are none.
-export const shortestWay = (ways: readonly Way[]): Way | undefined => ways.toSorted(compareWays)[0];
+// The first of the ways in path order, the first given on a full tie; none when there are none.
+export const shortestWay = (ways: readonly Way[]): Way | undefined =>
+  ways.toSorted((a, b) => comparePaths(pathOf(a), pathOf(b)))[0];
 
 type ListingOf = Pick<Listing, "direct" | "dev" | "wanted">;
 
@@ -96,7 +103,8 @@ export class Dependency {
 
   // The names on its shortest way in, from the direct dependency to it; empty when direct.
   get path(): readonly string[] {
-    return Object.freeze(shortestWay(this.ways)?.map((hop) => hop.name) ?? []);
+    const shortest = shortestWay(this.ways);
+    return Object.freeze(shortest ? pathOf(shortest) : []);
   }
 
   // The other direct dependencies it also comes in through.
