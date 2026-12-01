@@ -6,7 +6,7 @@ import { EXAMPLE_ADDRESSES } from "../../../../test/domain-support.ts";
 import { type Api, read, start } from "../../../../test/server-support.ts";
 import type { RepoAddressScheme } from "../../../domain/repo-ref.ts";
 import { gitHubAddressScheme } from "../github-address.ts";
-import { errorAnswers } from "./error-answers.ts";
+import { errorAnswers, errorBody } from "./error-answers.ts";
 import { scanRoutes } from "./scan-routes.ts";
 
 // The error answers, over the scan API's routes, which raise the errors they answer.
@@ -24,6 +24,14 @@ class BrokenScans extends FakeScanRepository {
     throw new Error("disk full at /var/secret");
   }
 }
+
+describe("an error body", () => {
+  test("holds only its message, and cannot be changed", () => {
+    const body = errorBody("Not found.");
+    assert.deepEqual(body, { message: "Not found." });
+    assert.ok(Object.isFrozen(body));
+  });
+});
 
 describe("Requirement: A scan starts from a public GitHub repository URL", () => {
   test("the URL a refused body is asked for is in the form of the address scheme passed in", async () => {
