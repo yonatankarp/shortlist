@@ -90,7 +90,7 @@ type ErrorAnswer = { readonly status: number; readonly body: ErrorBody };
 
 type ErrorRule = {
   readonly matches: (error: FastifyError) => boolean;
-  readonly answer: (error: FastifyError) => ErrorAnswer;
+  readonly answerOf: (error: FastifyError) => ErrorAnswer;
 };
 
 const answer = (status: number, message: string): ErrorAnswer => Object.freeze({ status, body: errorBody(message) });
@@ -102,13 +102,17 @@ const isClientError = ({ statusCode }: FastifyError): boolean =>
 // How an error is answered, checked in this order; the first that matches answers. Our own errors carry words meant
 // for the client; Fastify's are answered with ours.
 const ERROR_RULES: readonly ErrorRule[] = Object.freeze([
-  { matches: (error) => error instanceof InvalidRepoRef, answer: (error) => answer(Status.BadRequest, error.message) },
-  { matches: (error) => error instanceof ScanNotFound, answer: (error) => answer(Status.NotFound, error.message) },
-  { matches: (error) => Boolean(error.validation), answer: () => answer(Status.BadRequest, Message.UrlRequired) },
+  {
+    matches: (error) => error instanceof InvalidRepoRef,
+    answerOf: (error) => answer(Status.BadRequest, error.message),
+  },
+  { matches: (error) => error instanceof ScanNotFound, answerOf: (error) => answer(Status.NotFound, error.message) },
+  { matches: (error) => Boolean(error.validation), answerOf: () => answer(Status.BadRequest, Message.UrlRequired) },
   {
     matches: isClientError,
     // statusCode is set, as isClientError checked; the default only satisfies the type.
-    answer: ({ statusCode = Status.BadRequest }) => answer(statusCode, CLIENT_ERROR[statusCode] ?? Message.Unreadable),
+    answerOf: ({ statusCode = Status.BadRequest }) =>
+      answer(statusCode, CLIENT_ERROR[statusCode] ?? Message.Unreadable),
   },
 ]);
 
@@ -120,7 +124,7 @@ function handleErrors(app: FastifyInstance, logger: Logger): void {
     return answer(Status.ServerError, Message.Generic);
   };
   app.setErrorHandler((error: FastifyError, _request, reply) => {
-    const { status, body } = ERROR_RULES.find(({ matches }) => matches(error))?.answer(error) ?? unexpected(error);
+    const { status, body } = ERROR_RULES.find(({ matches }) => matches(error))?.answerOf(error) ?? unexpected(error);
     return reply.code(status).send(body);
   });
   app.setNotFoundHandler((_request, reply) => reply.code(Status.NotFound).send(errorBody(Message.NotFound)));
