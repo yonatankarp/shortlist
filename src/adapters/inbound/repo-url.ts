@@ -5,9 +5,6 @@ const EXAMPLE = "https://github.com/expressjs/express";
 const WEB_PROTOCOLS: readonly string[] = Object.freeze(["https:", "http:"]);
 const NOT_A_WEB_ADDRESS = `This is not a web address. Paste the repository's URL, for example ${EXAMPLE}.`;
 
-// Turns a URL a customer pasted into a RepoRef. URL syntax is a transport detail, so it is parsed here with
-// the standard URL class; RepoRef.of then checks that owner and name are safe in a path. Credentials are
-// rejected before any part of the URL could appear in a message, and no message quotes the URL.
 // The address parseRepoUrl reads back as the same repository.
 export const repoUrl = ({ owner, name }: RepoRef): string => `${HOST}/${owner}/${name}`;
 
@@ -32,6 +29,9 @@ const URL_RULES: readonly UrlRule[] = Object.freeze([
   },
 ]);
 
+// Turns a URL a customer pasted into a RepoRef. URL syntax is a transport detail, so it is parsed here with
+// the standard URL class; RepoRef.of then checks that owner and name are safe in a path. Credentials are
+// rejected before any part of the URL could appear in a message, and no message quotes the URL.
 export function parseRepoUrl(input: string): RepoRef {
   const url = urlOf(input.trim());
   if (!url) throw new InvalidRepoRef(NOT_A_WEB_ADDRESS);

@@ -1,6 +1,6 @@
-import { type Hop, packageKey } from "./finding.ts";
+import { type Advisory, type Hop, packageKey } from "./finding.ts";
 import { comparePaths, type Path, pathOf } from "./lockfile.ts";
-import { type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
+import { distinctAdvisoriesOf, type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
 import { Severity } from "./severity.ts";
 import { InRange, type SemverVersion, type VersionScheme } from "./version-scheme.ts";
 
@@ -182,6 +182,33 @@ export abstract class Change<K extends ChangeKind = ChangeKind> {
   // Its highest-ranked action, which sets its risk. The constructor makes sure there is one.
   get top(): RemediationAction {
     return this.items.reduce((first) => first).action;
+  }
+
+  // The release lines it crosses, as its version scheme names them; none for a version it does not have.
+  get fromLine(): string | undefined {
+    return this.from && this.#scheme.line(this.from);
+  }
+
+  get toLine(): string | undefined {
+    return this.to && this.#scheme.line(this.to);
+  }
+
+  // The direct dependencies its paths come in through, each once, in first-seen order; a direct package is its own.
+  get parents(): readonly string[] {
+    const firsts = this.items.flatMap(({ paths, action }) =>
+      paths.length > 0 ? paths.map(([first]) => first ?? action.name) : [action.name],
+    );
+    return Object.freeze([...new Set(firsts)]);
+  }
+
+  // The malicious package it removes, the first in rank order; none when it removes none.
+  get removes(): RemediationAction | undefined {
+    return this.items.find(({ action }) => action.malicious)?.action;
+  }
+
+  // Every advisory of the actions it fixes, each once.
+  get advisories(): readonly Advisory[] {
+    return Object.freeze(distinctAdvisoriesOf(this.items.map(({ action }) => action)));
   }
 
   // The rules its difficulty is worked out by.
