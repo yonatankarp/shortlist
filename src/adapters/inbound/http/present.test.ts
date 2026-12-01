@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { EXAMPLE_ADDRESSES, finding, fixedIn, malicious, v } from "../../../../test/domain-support.ts";
+import { finding, fixedIn, malicious, v } from "../../../../test/domain-support.ts";
+import { EXAMPLE_ADDRESSES } from "../../../../test/example-addresses.ts";
 import { bsonUnderMongodb, MONGODB, MONGODB_RELEASES, nested } from "../../../../test/presenter-support.ts";
 import { DataSource, RepositoryNotFoundFailure, SourceUnavailableFailure } from "../../../domain/failure.ts";
 import { AffectedRange, type Finding } from "../../../domain/finding.ts";
