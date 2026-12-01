@@ -43,6 +43,12 @@ export const way = (...hops: string[]): Hop[] =>
 // Every version below `version` is affected, and `version` fixes it.
 export const fixedIn = (version: string): AffectedRange[] => [AffectedRange.of({ fixed: v(version) })];
 
+// A range's bounds as text, so a test compares ranges as plain data; a bound it does not have is undefined.
+export type RangeText = { readonly introduced: string | undefined; readonly fixed: string | undefined; readonly lastAffected: string | undefined };
+
+export const rangesOf = (ranges: readonly AffectedRange[]): RangeText[] =>
+  ranges.map(({ introduced, fixed, lastAffected }) => ({ introduced: introduced?.value, fixed: fixed?.value, lastAffected: lastAffected?.value }));
+
 export type FindingSpec = {
   name?: string;
   version?: string;

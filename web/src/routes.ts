@@ -3,7 +3,7 @@
 // The id in the page's address, /scans/<id>. It stays encoded: decoding a malformed escape would throw.
 export const scanIdInUrl = (): string | undefined => /^\/scans\/(?<id>[^/]+)$/.exec(location.pathname)?.groups?.id;
 
-// Development only: mock mode's ?mock and ?speed stay on every address the page moves to, so a reload or
+// Development only: mock mode's ?mock and ?speed stay on every address the page goes to, so a reload or
 // back and forward stay in the scenario.
 const KEPT = import.meta.env.DEV ? ["mock", "speed"] : [];
 
@@ -18,6 +18,6 @@ export function address(path: string): string {
   return kept.size > 0 ? `${path}?${kept}` : path;
 }
 
-// Moves the page to the start page, or to the scan with this id, as a new entry in its history.
+// Takes the page to the start page, or to the scan with this id, as a new entry in its history.
 export const goToStart = (): void => history.pushState(null, "", address("/"));
 export const goToScan = (id: string): void => history.pushState(null, "", address(`/scans/${encodeURIComponent(id)}`));

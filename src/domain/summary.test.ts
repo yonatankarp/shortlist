@@ -1,23 +1,12 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { ejsTemplateInjection, flatmapStreamViaEventStream } from "../../test/domain-fixtures.ts";
-import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
-import type { Finding } from "./finding.ts";
+import { reportOf } from "../../test/presenter-support.ts";
+import { EJS, GROUNDED, GROUNDED_SHOWN } from "../../test/summary-support.ts";
+import { flatmapStreamViaEventStream } from "../../test/domain-fixtures.ts";
 import { planOf } from "./plan.ts";
-import { prioritize } from "./prioritize.ts";
 import type { ScanReport } from "./scan-report.ts";
 import { InvalidSummary } from "./summary-check.ts";
 import { Summary, SUMMARY_LIMITS } from "./summary.ts";
-import { Releases } from "./change.ts";
-
-function report(...findings: Finding[]): ScanReport {
-  return prioritize(findings, 10, [], npmVersionScheme, Releases.none());
-}
-
-// ejs 1.0.0 → 3.1.7, resolving GHSA-phwq-j96m-2c2q, whose CVE alias is CVE-2022-29078.
-const EJS = report(ejsTemplateInjection());
-const GROUNDED = "Update [1] from 1.0.0 to 3.1.7 first: it closes GHSA-phwq-j96m-2c2q, a critical issue in runtime code.";
-const GROUNDED_SHOWN = "Update ejs from 1.0.0 to 3.1.7 first: it closes GHSA-phwq-j96m-2c2q, a critical issue in runtime code.";
 
 // The model's lines checked at the default limits, as the server checks them unless it is set otherwise. Each line's
 // own check is summary-check.test.ts's.
@@ -45,8 +34,8 @@ describe("Requirement: The model's plan is grounded", () => {
 
 describe("Requirement: A malicious or clean report keeps the plan's own words", () => {
   test("a malicious or clean report gets no model summary", () => {
-    const malicious = report(flatmapStreamViaEventStream());
+    const malicious = reportOf([flatmapStreamViaEventStream()]);
     assert.throws(() => summaryOf(malicious, ["Remove flatmap-stream first."]), InvalidSummary);
-    assert.throws(() => summaryOf(report(), ["Nothing was found."]), InvalidSummary);
+    assert.throws(() => summaryOf(reportOf([]), ["Nothing was found."]), InvalidSummary);
   });
 });

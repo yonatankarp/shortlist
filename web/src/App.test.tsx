@@ -5,11 +5,10 @@ import { completed, failed, finding, OSV_DOWN, queued, running, scanId } from ".
 import type { ScanApi } from "./api.ts";
 import { App } from "./App.tsx";
 import { BEAT } from "./use-followed.ts";
-import { FakeScanApi, marks, steps, submitUrl } from "./test-support.ts";
+import { FakeScanApi, marks, openAt, steps, submitUrl } from "./test-support.ts";
 
 const NO_LOCKFILE = "No package-lock.json at the repository root. Only npm's package-lock.json is read: run npm install, commit package-lock.json and scan again.";
 
-const openAt = (id?: string, search = "") => history.replaceState(null, "", `${id ? `/scans/${id}` : "/"}${search}`);
 const show = (api: ScanApi) => render(<App api={api} />);
 const stepsShown = () => steps().map((item) => item.textContent);
 
@@ -64,7 +63,7 @@ describe("Requirement: The start page", () => {
   });
 
   test("mock mode's query stays on every address the page moves to, so a reload stays in the scenario", async () => {
-    openAt(undefined, "?mock=typical-repo&speed=4");
+    openAt("/?mock=typical-repo&speed=4");
     const started = queued({ name: "express" });
     show(new FakeScanApi(async () => started));
     submitUrl("github.com/expressjs/express");
@@ -75,7 +74,7 @@ describe("Requirement: The start page", () => {
   });
 
   test("other query parameters are not carried over", async () => {
-    openAt(undefined, "?utm=x");
+    openAt("/?utm=x");
     const started = queued();
     show(new FakeScanApi(async () => started));
     submitUrl("github.com/example-org/shop");
@@ -87,7 +86,7 @@ describe("Requirement: The start page", () => {
 describe("Requirement: The run screen", () => {
   test("Scenario: Queued", () => {
     const id = scanId();
-    openAt(id);
+    openAt(`/scans/${id}`);
     const api = new FakeScanApi();
     show(api);
     api.send(queued({ id }));
@@ -98,7 +97,7 @@ describe("Requirement: The run screen", () => {
 
   test("the current step moves as states arrive, and the status says so", () => {
     const id = scanId();
-    openAt(id);
+    openAt(`/scans/${id}`);
     const api = new FakeScanApi();
     show(api);
     api.send(running(0, { id }));
@@ -112,7 +111,7 @@ describe("Requirement: The run screen", () => {
 describe("Requirement: A plain, calm page", () => {
   test("Scenario: Running scan", () => {
     const id = scanId();
-    openAt(id);
+    openAt(`/scans/${id}`);
     const api = new FakeScanApi();
     show(api);
     api.send(running(2, { id }));
@@ -135,7 +134,7 @@ describe("Requirement: The end of a run", () => {
   test("Scenario: Scan finishes", () => {
     vi.useFakeTimers();
     const id = scanId();
-    openAt(id);
+    openAt(`/scans/${id}`);
     const api = new FakeScanApi();
     show(api);
     api.send(running(4, { id }));
@@ -152,7 +151,7 @@ describe("Requirement: The end of a run", () => {
 
   test("Show what to fix first opens the review at once", () => {
     const id = scanId();
-    openAt(id);
+    openAt(`/scans/${id}`);
     const api = new FakeScanApi();
     show(api);
     api.send(running(4, { id }));
@@ -163,7 +162,7 @@ describe("Requirement: The end of a run", () => {
 
   test("Scenario: Failed scan", async () => {
     const lost = failed(OSV_DOWN, { stepIndex: 1 });
-    openAt(lost.id);
+    openAt(`/scans/${lost.id}`);
     const again = queued();
     const api = new FakeScanApi(async () => again);
     show(api);
@@ -189,7 +188,7 @@ describe("Requirement: The end of a run", () => {
 
   test("a scan that fails while queued marks no step failed", () => {
     const lost = failed(NO_LOCKFILE, { stepIndex: null });
-    openAt(lost.id);
+    openAt(`/scans/${lost.id}`);
     const api = new FakeScanApi();
     show(api);
     api.send(lost);
@@ -200,7 +199,7 @@ describe("Requirement: The end of a run", () => {
 
   test("Scan again that cannot start says why and stays", async () => {
     const lost = failed(OSV_DOWN, { stepIndex: 1 });
-    openAt(lost.id);
+    openAt(`/scans/${lost.id}`);
     const api = new FakeScanApi(() => Promise.reject(new Error("Couldn't reach the server. Try again.")));
     show(api);
     api.send(lost);
@@ -212,7 +211,7 @@ describe("Requirement: The end of a run", () => {
 
   test("New scan in the bar goes back to the start page", () => {
     const lost = failed(NO_LOCKFILE);
-    openAt(lost.id);
+    openAt(`/scans/${lost.id}`);
     const api = new FakeScanApi();
     show(api);
     api.send(lost);
@@ -225,7 +224,7 @@ describe("Requirement: The end of a run", () => {
 describe("Requirement: The page follows the scan's stream", () => {
   test("Scenario: Stream ends", () => {
     const id = scanId();
-    openAt(id);
+    openAt(`/scans/${id}`);
     const api = new FakeScanApi();
     show(api);
     // Opened after it finished: straight to the review, with no beat.
@@ -235,7 +234,7 @@ describe("Requirement: The page follows the scan's stream", () => {
   });
 
   test("Scenario: Unknown scan", () => {
-    openAt(scanId());
+    openAt(`/scans/${scanId()}`);
     const api = new FakeScanApi();
     show(api);
     api.gone();
@@ -249,7 +248,7 @@ describe("Requirement: The page follows the scan's stream", () => {
 
   test("Scenario: Scan lost while running", async () => {
     const lost = running(2);
-    openAt(lost.id);
+    openAt(`/scans/${lost.id}`);
     const again = queued();
     const api = new FakeScanApi(async () => again);
     show(api);
