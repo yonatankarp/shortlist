@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { RecordingLogger } from "../../../../test/application-support.ts";
+import { RecordingLogger } from "../../../../test/application-fakes.ts";
 import { SCAN_ID, scanRepositoryContract } from "../../../../test/scan-repository-contract.ts";
 import { DataSource, SourceUnavailableFailure } from "../../../domain/failure.ts";
 import { RepoRef } from "../../../domain/repo-ref.ts";

@@ -16,7 +16,7 @@ import type { ScanReport } from "../../../domain/scan-report.ts";
 import { unreachable } from "../../../domain/unreachable.ts";
 import { Theme } from "../../../domain/weakness.ts";
 import { changeTitle, parentsOf } from "./change-phrase.ts";
-import { plural } from "./phrase.ts";
+import { plural } from "./plural.ts";
 
 // The words of the short plan: one line per fact the domain found.
 

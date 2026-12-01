@@ -7,7 +7,8 @@ import { GitHubLockfileSource } from "./adapters/outbound/github/lockfile-source
 import { InMemoryReleaseCache } from "./adapters/outbound/in-memory/release-cache.ts";
 import { InMemoryScanRepository } from "./adapters/outbound/in-memory/scan-repository.ts";
 import { KevCatalog } from "./adapters/outbound/kev/exploited-catalog.ts";
-import { ChatCompletionsSummarizer, readSummaryPrompt } from "./adapters/outbound/llm/chat-completions.ts";
+import { ChatCompletionsSummarizer } from "./adapters/outbound/llm/chat-completions.ts";
+import { readSummaryPrompt } from "./adapters/outbound/llm/summary-prompt.ts";
 import { PACKAGE_LOCK, readPackageLock } from "./adapters/outbound/npm/package-lock.ts";
 import { NpmRegistry } from "./adapters/outbound/npm/registry.ts";
 import { npmVersionScheme } from "./adapters/outbound/npm/version-scheme.ts";

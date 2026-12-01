@@ -3,7 +3,8 @@ import { ScanFailure } from "../../../application/scan-failure.ts";
 import { DataSource, NoLockfileFailure, RateLimitedFailure, RepositoryNotFoundFailure } from "../../../domain/failure.ts";
 import type { LockfileContents } from "../../../domain/lockfile.ts";
 import type { RepoRef } from "../../../domain/repo-ref.ts";
-import { discard, type Fetch, readText, send, unexpected } from "../http.ts";
+import { discard, type Fetch } from "../http.ts";
+import { readText, send, unexpected } from "../http-send.ts";
 
 export const GITHUB_TIMEOUT_MS = 10_000;
 

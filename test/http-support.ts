@@ -36,3 +36,6 @@ export const json = (body: unknown, status = 200, headers: Record<string, string
 // Never answers, but gives up when the request's signal aborts, as fetch does.
 export const noAnswer: Route = ({ signal }) =>
   new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason), { once: true }));
+
+// A body whose stream fails as soon as it is read, as a connection reset mid-body does.
+export const brokenBody = () => new Response(new ReadableStream({ start: (controller) => controller.error(new Error("reset")) }));

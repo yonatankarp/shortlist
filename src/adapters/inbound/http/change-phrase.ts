@@ -2,7 +2,7 @@ import { type AnyChange, type Change, type ChangeItem, ChangeKind, Difficulty, f
 import { Reason, type RemediationAction, reasonOf, urgentSeverityOf } from "../../../domain/remediation-action.ts";
 import { Severity } from "../../../domain/severity.ts";
 import { Weakness, weaknessOf } from "../../../domain/weakness.ts";
-import { plural } from "./phrase.ts";
+import { plural } from "./plural.ts";
 
 // Every word the page shows about a change: its row, its instruction and its Details.
 
