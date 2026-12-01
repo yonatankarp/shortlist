@@ -16,11 +16,14 @@ import {
   setup,
   until,
 } from "../../../../test/application-support.ts";
+import { EXAMPLE_ADDRESSES } from "../../../../test/domain-support.ts";
 import { statesOf } from "../../../../test/http-support.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
 import { NoLockfileFailure } from "../../../domain/failure.ts";
 import type { LockfileContents } from "../../../domain/lockfile.ts";
+import type { RepoAddressScheme } from "../../../domain/repo-ref.ts";
 import { ScanKind, ScanStep } from "../../../domain/scan.ts";
+import { gitHubAddressScheme } from "../github-address.ts";
 import { buildServer, LISTEN_HOST } from "./server.ts";
 
 const EXPRESS_URL = "https://github.com/expressjs/express";
@@ -34,9 +37,9 @@ const SOCKET_CLOSE_MS = 1000;
 type Api = Harness & { readonly app: App };
 type App = FastifyInstance;
 
-function api(given: Setup = {}): Api {
+function api(given: Setup = {}, addresses: RepoAddressScheme = gitHubAddressScheme): Api {
   const wired = setup(given);
-  return { ...wired, app: buildServer({ service: wired.service, logger: wired.logger }) };
+  return { ...wired, app: buildServer({ service: wired.service, logger: wired.logger, addresses }) };
 }
 
 const start = (app: App, payload: object = { url: EXPRESS_URL }) => app.inject({ method: "POST", url: "/api/scans", payload });
@@ -65,6 +68,17 @@ describe("Requirement: A scan starts from a public GitHub repository URL", () =>
     assert.ok([ScanKind.Queued, ScanKind.Running].includes(body.status));
     assert.deepEqual(body.repo, { owner: "expressjs", name: "express", url: "github.com/expressjs/express" });
     assert.equal(response.headers.location, `/api/scans/${body.id}`);
+  });
+
+  test("a URL is read, and every answer names the repository, by the address scheme passed in", async () => {
+    const { app, service } = api({}, EXAMPLE_ADDRESSES);
+    assert.equal((await start(app)).statusCode, 400, "that scheme refuses a github.com URL");
+    const started = await start(app, { url: "example.com/acme/shop" });
+    assert.equal(started.statusCode, 202);
+    const { id } = started.json();
+    await ended(service, id);
+    const answers = [started.json(), (await read(app, id)).json(), ...statesOf((await events(app, id)).body)];
+    for (const answer of answers) assert.equal(answer.repo.url, "example.com/acme/shop");
   });
 
   test("Scenario: Not a repository", async () => {

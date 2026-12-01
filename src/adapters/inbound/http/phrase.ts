@@ -1,10 +1,9 @@
 import { type Change, Difficulty } from "../../../domain/change.ts";
 import { DataSource, type FailureCases, FailureKind } from "../../../domain/failure.ts";
-import type { RepoRef } from "../../../domain/repo-ref.ts";
+import type { RepoAddressScheme, RepoRef } from "../../../domain/repo-ref.ts";
 import { ScanStep } from "../../../domain/scan.ts";
 import { type ScanReport, Verdict } from "../../../domain/scan-report.ts";
 import { SkippedKind } from "../../../domain/skipped.ts";
-import { repoUrl } from "../repo-url.ts";
 
 // Every word the page shows about a scan and its report as a whole, built here so every client says the same. A
 // change's words are in change-phrase.ts, and the plan's in plan-phrase.ts.
@@ -34,10 +33,10 @@ const RATE_LIMIT_WAIT = "an hour";
 const SOURCE_WAIT = "a few minutes";
 
 // Why a scan failed, in terms the customer can act on. Nothing an upstream sent is in it.
-export const failureReasons = (repo: RepoRef): FailureCases<string> =>
+export const failureReasons = (repo: RepoRef, addresses: RepoAddressScheme): FailureCases<string> =>
   Object.freeze({
     [FailureKind.RepositoryNotFound]: () =>
-      `${repoUrl(repo)} was not found. Check the URL; only public repositories can be scanned.`,
+      `${addresses.addressOf(repo)} was not found. Check the URL; only public repositories can be scanned.`,
     [FailureKind.NoLockfile]: () =>
       "No package-lock.json at the repository root. Only npm's package-lock.json is read: run npm install, commit package-lock.json and scan again.",
     [FailureKind.LockfileVersion]: () =>

@@ -1,11 +1,11 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { InvalidRepoRef, RepoRef } from "../../domain/repo-ref.ts";
-import { parseRepoUrl, repoUrl } from "./repo-url.ts";
+import { gitHubAddressScheme } from "./github-address.ts";
 
 function rejection(input: string): string {
   try {
-    parseRepoUrl(input);
+    gitHubAddressScheme.parse(input);
   } catch (error) {
     if (error instanceof InvalidRepoRef) return error.message;
     throw error;
@@ -17,7 +17,7 @@ function rejection(input: string): string {
 type RepoName = Pick<RepoRef, "owner" | "name">;
 
 function assertRef(input: string, expected: RepoName): void {
-  const ref = parseRepoUrl(input);
+  const ref = gitHubAddressScheme.parse(input);
   assert.deepEqual({ owner: ref.owner, name: ref.name }, expected);
 }
 
@@ -28,7 +28,7 @@ const NOT_THE_REPOSITORY = /^Link to the repository itself/;
 const UNSAFE_NAME = /^Owner and repository names may only contain/;
 const CREDENTIALS = /^Remove the credentials from the URL/;
 
-describe("parseRepoUrl", () => {
+describe("gitHubAddressScheme.parse", () => {
   test("a plain repository URL", () => {
     assertRef("https://github.com/expressjs/express", EXPRESS);
   });
@@ -96,9 +96,15 @@ describe("Requirement: A scan starts from a public GitHub repository URL", () =>
   });
 });
 
-describe("repoUrl", () => {
-  test("is the address parseRepoUrl reads back as the same repository", () => {
-    assert.equal(repoUrl(RepoRef.of("expressjs", "express")), "github.com/expressjs/express");
-    assertRef(repoUrl(RepoRef.of("expressjs", "express")), EXPRESS);
+describe("gitHubAddressScheme.addressOf", () => {
+  test("is the address parse reads back as the same repository", () => {
+    assert.equal(gitHubAddressScheme.addressOf(RepoRef.of("expressjs", "express")), "github.com/expressjs/express");
+    assertRef(gitHubAddressScheme.addressOf(RepoRef.of("expressjs", "express")), EXPRESS);
+  });
+});
+
+describe("gitHubAddressScheme", () => {
+  test("cannot be changed", () => {
+    assert.ok(Object.isFrozen(gitHubAddressScheme));
   });
 });
