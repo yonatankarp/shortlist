@@ -1,8 +1,10 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { RecordingLogger } from "../../../../test/application-support.ts";
+import { v } from "../../../../test/domain-support.ts";
 import { FakeFetch, json, noAnswer, type Route } from "../../../../test/http-support.ts";
-import type { Releases } from "../../../domain/change.ts";
+import type { ReleaseCache } from "../../../application/ports.ts";
+import type { Release, Releases } from "../../../domain/change.ts";
 import { NpmRegistry } from "./registry.ts";
 
 const REGISTRY = "https://registry.npmjs.org";
@@ -27,12 +29,26 @@ const MONGODB = {
   },
 };
 
-type Options = { timeoutMs?: number; atOnce?: number; now?: () => number };
+// Keeps every name it is given: when an entry stops being fresh is each cache's own business, tested on that cache.
+class KeepingCache implements ReleaseCache {
+  readonly kept = new Map<string, readonly Release[]>();
+
+  async fresh(name: string): Promise<readonly Release[] | undefined> {
+    return this.kept.get(name);
+  }
+
+  async remember(name: string, releases: readonly Release[]): Promise<void> {
+    this.kept.set(name, releases);
+  }
+}
+
+type Options = { timeoutMs?: number; atOnce?: number };
 
 function registry(routes: Record<string, Route>, options: Options = {}) {
   const fake = new FakeFetch(routes);
   const logger = new RecordingLogger();
-  return { fake, logger, npm: new NpmRegistry({ fetch: fake.fetch, logger, ...options }) };
+  const cache = new KeepingCache();
+  return { fake, logger, cache, npm: new NpmRegistry({ fetch: fake.fetch, logger, cache, ...options }) };
 }
 
 const versionsOf = (releases: Releases, name: string) => releases.listed(name)?.map(({ version }) => version.value);
@@ -68,21 +84,25 @@ describe("Requirement: Versions come from the npm registry", () => {
   });
 
   test("Scenario: Cached", async () => {
-    let now = 0;
-    const { fake, npm } = registry({ [`${REGISTRY}/mongodb`]: () => json(MONGODB) }, { now: () => now });
-    await npm.releases(["mongodb"]);
-    now += 9 * 60_000;
+    const { fake, cache, npm } = registry({ [`${REGISTRY}/mongodb`]: () => json(MONGODB) });
+    const first = await npm.releases(["mongodb"]);
+    assert.deepEqual(cache.kept.get("mongodb"), first.listed("mongodb"), "what the registry answered is remembered");
     assert.deepEqual(versionsOf(await npm.releases(["mongodb", "mongodb"]), "mongodb"), ["3.1.1", "3.1.13", "4.0.0-beta.1"]);
     assert.equal(fake.sent.length, 1);
-    now += 2 * 60_000;
-    await npm.releases(["mongodb"]);
-    assert.equal(fake.sent.length, 2, "an answer older than its time limit is read again");
+  });
+
+  test("a name the cache holds is read from it, with no request", async () => {
+    const { fake, cache, npm } = registry({});
+    cache.kept.set("ms", [{ version: v("2.1.3"), dependencies: {} }]);
+    assert.deepEqual(versionsOf(await npm.releases(["ms"]), "ms"), ["2.1.3"]);
+    assert.equal(fake.sent.length, 0);
   });
 
   test("a failed answer is not cached", async () => {
     let calls = 0;
-    const { fake, npm } = registry({ [`${REGISTRY}/mongodb`]: () => (++calls === 1 ? new Response("busy", { status: 503 }) : json(MONGODB)) });
+    const { fake, cache, npm } = registry({ [`${REGISTRY}/mongodb`]: () => (++calls === 1 ? new Response("busy", { status: 503 }) : json(MONGODB)) });
     assert.equal((await npm.releases(["mongodb"])).has("mongodb"), false);
+    assert.equal(cache.kept.has("mongodb"), false);
     assert.equal((await npm.releases(["mongodb"])).has("mongodb"), true);
     assert.equal(fake.sent.length, 2);
   });
