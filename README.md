@@ -221,6 +221,7 @@ classDiagram
 - `Change` is sealed, and drawn over two diagrams: `AnyChange` is its four final classes, and each has a private constructor and a static `of` that freezes it.
 - `RefreshChange` refreshes package-lock.json alone, `UpdateChange` updates a direct dependency, `OverrideChange` overrides a nested package, and `PackageChange` changes the package itself.
 - Each item is an action the change fixes, with the paths it covers. `difficulty` and `group` are getters, each worked out by a named rule list.
+- `refreshed`, `standing` and `pastCap` are getters on `Change`, with defaults, that these final classes override.
 
 ### A scan, from start to review
 
@@ -271,7 +272,7 @@ flowchart TD
 - **Changes: the dependency you change.** Each action becomes part of a change; those that can wait are grouped the same way, in their own group:
   - a direct package is its own change, "Update underscore to 1.13.8";
   - a nested package is in the refresh change when every range declared for it already admits its fixed version, so refreshing package-lock.json fixes it;
-  - otherwise each way it comes in (one per direct dependency, the shortest from it) climbs that direct dependency's releases, re-resolved as npm would, to the lowest that brings a fixed version, "Update mongodb to 3.1.13 · fixes bson";
+  - otherwise each way it comes in (one per direct dependency, the shortest from it) climbs that direct dependency's releases, re-resolved as npm would, to the lowest that brings a fixed version, "Update mongodb to 3.1.13", whose row says it "fixes bson";
   - when no release does, the change is "Override nconf to 0.11.4", with the note "Or wait for forever to ship a fix";
   - a package with no fixed version is "Replace X", or "Remove X" when it is malicious.
 
