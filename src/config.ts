@@ -25,10 +25,12 @@ const MAX_TIMEOUT_MS = 120_000;
 const MAX_AT_ONCE = 50;
 // The smallest limit: 0 would let nothing through.
 const MIN_LIMIT = 1;
-// The highest TCP port. Port 0 takes any free one.
+// The highest TCP port.
 const MAX_PORT = 65_535;
+// Port 0 takes any free one.
+const ANY_FREE_PORT = 0;
 
-type Environment = Readonly<Record<string, string | undefined>>;
+export type Environment = Readonly<Record<string, string | undefined>>;
 
 type Limit = { readonly variable: string; readonly fallback: number; readonly min?: number; readonly max?: number };
 
@@ -47,7 +49,7 @@ const LIMITS = {
   summaryMaxSentences: { variable: "SUMMARY_MAX_SENTENCES", fallback: SUMMARY_LIMITS.maxSentences },
 } as const satisfies Record<string, Limit>;
 
-const PORT: Limit = Object.freeze({ variable: "PORT", fallback: DEFAULT_PORT, min: 0, max: MAX_PORT });
+const PORT: Limit = Object.freeze({ variable: "PORT", fallback: DEFAULT_PORT, min: ANY_FREE_PORT, max: MAX_PORT });
 
 export type Limits = { readonly [name in keyof typeof LIMITS]: number };
 
@@ -64,10 +66,24 @@ function limitFrom(env: Environment, limit: Limit): number {
   return value;
 }
 
-// Every limit from the environment. Throws, so the server does not start, for a value that is not one.
+// Every limit from the environment. Throws, so the server does not start, for a value that is not one. Each key is
+// named, so the type checker sees every limit set, with no cast; a key missing or misspelled does not compile.
 export function limitsFrom(env: Environment): Limits {
-  const entries = Object.entries(LIMITS).map(([name, limit]) => [name, limitFrom(env, limit)]);
-  return Object.freeze(Object.fromEntries(entries)) as Limits;
+  const read = (limit: Limit): number => limitFrom(env, limit);
+  return Object.freeze({
+    githubTimeoutMs: read(LIMITS.githubTimeoutMs),
+    osvTimeoutMs: read(LIMITS.osvTimeoutMs),
+    osvDetailsAtOnce: read(LIMITS.osvDetailsAtOnce),
+    kevTimeoutMs: read(LIMITS.kevTimeoutMs),
+    registryTimeoutMs: read(LIMITS.registryTimeoutMs),
+    registryAtOnce: read(LIMITS.registryAtOnce),
+    registryCacheMs: read(LIMITS.registryCacheMs),
+    registryCacheNames: read(LIMITS.registryCacheNames),
+    maxRegistryNames: read(LIMITS.maxRegistryNames),
+    llmTimeoutMs: read(LIMITS.llmTimeoutMs),
+    summaryMaxLineLength: read(LIMITS.summaryMaxLineLength),
+    summaryMaxSentences: read(LIMITS.summaryMaxSentences),
+  });
 }
 
 type SettingsFields = {
