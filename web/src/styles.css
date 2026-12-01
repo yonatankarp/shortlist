@@ -124,6 +124,32 @@ input {
   stroke-linejoin: round;
 }
 
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s1);
+  height: 36px;
+  padding: 0 var(--s2);
+  border: 0;
+  border-radius: var(--r-s);
+  background: var(--fill);
+  color: var(--accent);
+  font-weight: 500;
+  font-size: 15px;
+  cursor: pointer;
+}
+.btn.primary {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* Frame: a slim bar, a band that carries the screen's heading, and a wide work area. */
 .wrap {
   width: 100%;
@@ -156,6 +182,13 @@ h1 {
   font-size: 13px;
   font-weight: 600;
   color: var(--label-2);
+}
+.lede {
+  color: var(--label-2);
+}
+.error {
+  margin-top: var(--s2);
+  color: var(--danger-text);
 }
 
 /* Grouped inset list: rows on the grouped page. */
@@ -602,6 +635,61 @@ h1 {
   width: 20px;
   height: 20px;
 }
+
+/* Start page */
+.hero {
+  padding-top: 120px;
+  padding-bottom: var(--s8);
+}
+.hero h1 {
+  font-size: 48px;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+}
+.hero .lede {
+  margin-top: var(--s2);
+  max-width: 36em;
+  font-size: 19px;
+  line-height: 1.5;
+}
+.hero form {
+  margin-top: var(--s5);
+  max-width: 760px;
+}
+.field {
+  display: flex;
+  align-items: center;
+  gap: var(--s1);
+  height: 64px;
+  padding: 8px 8px 8px 20px;
+  border-radius: var(--r-l);
+  background: var(--cell);
+  border: 1px solid var(--sep);
+  box-shadow: var(--shadow);
+}
+.field:focus-within {
+  border-color: var(--accent);
+}
+.field input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  font-size: 19px;
+}
+/* The field shows focus on its border, so the input inside needs no ring of its own. */
+.field input:focus-visible {
+  outline: none;
+}
+.field input::placeholder {
+  color: var(--label-3);
+}
+.field .btn {
+  height: 48px;
+  padding: 0 var(--s4);
+  font-size: 17px;
+  border-radius: var(--r-m);
+}
 /* The start page's example: the review's own parts, smaller, framed like a screen. Every rule's base style is the
    last frame and keyframes say only where a part starts, so under reduced motion it simply doesn't animate. */
 .preview {
@@ -989,6 +1077,26 @@ h1 {
   }
   .more {
     padding-left: calc(14px + 10px + 8px);
+  }
+  .hero {
+    padding-top: var(--s5);
+  }
+  .hero h1 {
+    font-size: 32px;
+  }
+  .hero .lede {
+    font-size: 17px;
+  }
+  .field {
+    height: 56px;
+    padding-left: var(--s2);
+  }
+  .field input {
+    font-size: 17px;
+  }
+  .field .btn {
+    height: 40px;
+    padding: 0 var(--s2);
   }
   .preview {
     margin-top: var(--s5);
