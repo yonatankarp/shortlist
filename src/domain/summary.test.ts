@@ -27,7 +27,7 @@ const summaryOf = (from: ScanReport, lines: readonly string[]) => Summary.of(fro
 const answer = (from: ScanReport, first: string): string[] => [first, ...planOf(from).slice(1).map(() => "Then make the other changes.")];
 
 describe("Requirement: The model's plan is grounded", () => {
-  test("Scenario: Grounded answer", () => {
+  test("a grounded answer is kept, each marker shown as its package, and marked as the model's", () => {
     const summary = summaryOf(EJS, answer(EJS, GROUNDED));
     assert.deepEqual({ lines: summary.lines, byModel: summary.byModel }, { lines: answer(EJS, GROUNDED_SHOWN), byModel: true });
   });
@@ -43,7 +43,7 @@ describe("Requirement: The model's plan is grounded", () => {
   });
 });
 
-describe("Requirement: A summary is plain, short and claims nothing the rules did not", () => {
+describe("Requirement: A malicious or clean report keeps the plan's own words", () => {
   test("a malicious or clean report gets no model summary", () => {
     const malicious = report(flatmapStreamViaEventStream());
     assert.throws(() => summaryOf(malicious, ["Remove flatmap-stream first."]), InvalidSummary);
