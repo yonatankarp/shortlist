@@ -8,7 +8,8 @@ import { GITHUB_TIMEOUT_MS, GitHubLockfileSource } from "../src/adapters/outboun
 import { InMemoryReleaseCache } from "../src/adapters/outbound/in-memory/release-cache.ts";
 import { InMemoryScanRepository } from "../src/adapters/outbound/in-memory/scan-repository.ts";
 import { KevCatalog } from "../src/adapters/outbound/kev/exploited-catalog.ts";
-import { ChatCompletionsSummarizer, readSummaryPrompt } from "../src/adapters/outbound/llm/chat-completions.ts";
+import { ChatCompletionsSummarizer } from "../src/adapters/outbound/llm/chat-completions.ts";
+import { readSummaryPrompt } from "../src/adapters/outbound/llm/summary-prompt.ts";
 import { PACKAGE_LOCK, readPackageLock } from "../src/adapters/outbound/npm/package-lock.ts";
 import { NpmRegistry } from "../src/adapters/outbound/npm/registry.ts";
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
@@ -17,9 +18,9 @@ import { OsvAdvisorySource, type QueryBatch } from "../src/adapters/outbound/osv
 import { uuidV7Ids } from "../src/adapters/outbound/system.ts";
 import { ScanRunner } from "../src/application/scan-runner.ts";
 import { ScanService } from "../src/application/scan-service.ts";
-import { MAX_REGISTRY_NAMES } from "../src/domain/prioritize.ts";
+import { MAX_REGISTRY_NAMES } from "../src/domain/registry-names.ts";
 import { SUMMARY_LIMITS } from "../src/domain/summary.ts";
-import { RecordingLogger } from "./application-support.ts";
+import { RecordingLogger } from "./application-fakes.ts";
 import { FakeFetch, json, type Route } from "./http-support.ts";
 import { statesOf } from "./server-support.ts";
 

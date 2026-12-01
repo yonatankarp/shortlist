@@ -1,7 +1,9 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as sleep } from "node:timers/promises";
-import { ended, FakeLockfileSource, lockfile, NO_SCAN_HAS_THIS_ID, type Setup, until } from "../../../../test/application-support.ts";
+import { FakeLockfileSource, NO_SCAN_HAS_THIS_ID } from "../../../../test/application-fakes.ts";
+import { ended, type Setup, until } from "../../../../test/application-support.ts";
+import { lockfile } from "../../../../test/domain-support.ts";
 import { type Api, events, scanApi, startedId, statesOf } from "../../../../test/server-support.ts";
 import type { LockfileContents } from "../../../domain/lockfile.ts";
 import { ScanKind } from "../../../domain/scan.ts";

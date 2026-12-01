@@ -1,18 +1,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
-import {
-  dependency,
-  FakeAdvisorySource,
-  FakeCatalog,
-  FakeLockfileSource,
-  FakeRegistry,
-  FakeScanRepository,
-  FIRST_ID,
-  lockfile,
-  RecordingLogger,
-} from "../../test/application-support.ts";
-import { v } from "../../test/domain-support.ts";
+import { FakeAdvisorySource, FakeCatalog, FakeLockfileSource, FakeRegistry, FakeScanRepository, FIRST_ID, RecordingLogger } from "../../test/application-fakes.ts";
+import { dependency, lockfile, v } from "../../test/domain-support.ts";
 import { DataSource, SourceUnavailableFailure } from "../domain/failure.ts";
 import { AdvisoryMatch, AffectedRange } from "../domain/finding.ts";
 import type { LockfileContents } from "../domain/lockfile.ts";
