@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { join } from "node:path";
+import { NO_SCAN_HAS_THIS_ID } from "../test/application-support.ts";
 
 const MAIN = join(import.meta.dirname, "main.ts");
 const LISTENING = /^Shortlist listening on (http:\/\/127\.0\.0\.1:\d+)$/m;
-const NO_SCAN_HAS_THIS_ID = "019a6c2e-7c1f-7e3a-9b1d-0000000000ff";
 
 type Environment = Readonly<Record<string, string>>;
 
