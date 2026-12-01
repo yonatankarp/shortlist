@@ -81,15 +81,9 @@ export const DIFFICULTY: Readonly<Record<Difficulty, DifficultyTag>> = Object.fr
   [Difficulty.NoFix]: difficultyTag("No fix yet"),
 });
 
-const malicious = ({ items }: Change): RemediationAction | undefined => items.find(({ action }) => action.malicious)?.action;
-
 // The direct dependencies a change's paths come in through, as "a, b and c".
-export const parentsOf = ({ items }: Change): string => {
-  const firsts = items.flatMap(({ paths, action }) =>
-    paths.length > 0 ? paths.map(([first]) => first ?? action.name) : [action.name],
-  );
-  const names = [...new Set(firsts)];
-  const [others, last] = [names.slice(0, -1), names.at(-1) ?? ""];
+export const parentsOf = ({ parents }: Change): string => {
+  const [others, last] = [parents.slice(0, -1), parents.at(-1) ?? ""];
   return others.length > 0 ? `${others.join(", ")} and ${last}` : last;
 };
 
@@ -140,20 +134,18 @@ const CHANGE_WORDS: Readonly<Record<ChangeKind, ChangeWords>> = Object.freeze({
 });
 
 // The warning on a change that removes a malicious package; none on any other.
-export const warningOf = (change: Change): string | undefined => (malicious(change) ? WARNING : undefined);
+export const warningOf = ({ removes }: Change): string | undefined => (removes ? WARNING : undefined);
 
 export function changeTitle(change: AnyChange): string {
-  const bad = malicious(change);
+  const bad = change.removes;
   return bad ? `Remove ${bad.name} ${bad.from.value}` : CHANGE_WORDS[change.kind].title(change);
 }
 
 // "fixes bson · 3 issues": the packages besides the one the title names, and the distinct advisories.
 export function fixesText(change: Change): string {
-  const named = malicious(change)?.name ?? change.name;
+  const named = change.removes?.name ?? change.name;
   const others = [...new Set(change.items.map(({ action }) => action.name).filter((each) => each !== named))];
-  const ids = change.items.flatMap(({ action }) => action.advisories.map(({ id }) => id));
-  const issues = new Set(ids).size;
-  return `${others.length > 0 ? `fixes ${others.join(", ")} · ` : ""}${plural(issues, "issue", "issues")}`;
+  return `${others.length > 0 ? `fixes ${others.join(", ")} · ` : ""}${plural(change.advisories.length, "issue", "issues")}`;
 }
 
 export const howText = (change: AnyChange): string => CHANGE_WORDS[change.kind].how(change);
