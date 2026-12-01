@@ -39,6 +39,12 @@ describe("checkedLines", () => {
   });
 });
 
+// bson comes in through mongodb, and mongodb 3.1.3 is the first release to bring a fixed one: 3.1.3 is a change's
+// version, no action's.
+function bsonThroughMongodb(): ScanReport {
+  return prioritize([bsonViaMongodb()], 10, [], npmVersionScheme, registry(MONGODB_RELEASES));
+}
+
 describe("Requirement: The model's plan is grounded", () => {
   test("Scenario: A marker becomes its package name", () => {
     assert.equal(accepted("Update [1] to 4.17.21 first; it closes CVE-2021-23337.", LODASH), "Update lodash to 4.17.21 first; it closes CVE-2021-23337.");
@@ -77,12 +83,12 @@ describe("Requirement: The model's plan is grounded", () => {
     rejected("Upgrading to 3.1.8 closes it.");
   });
 
-  test("Scenario: An id no action has", () => {
+  test("an advisory id no action has is refused", () => {
     rejected("Like CVE-2099-0001, it lets an attacker run code.");
     rejected("It also closes GHSA-aaaa-bbbb-cccc.");
   });
 
-  test("Scenario: Near-miss version or id: each version and id is checked whole, not as part of a longer one", () => {
+  test("Scenario: Near-miss version or id", () => {
     for (const text of [
       "Update [1] from 4.17.15 to 4.17.215 first.",
       "Update [1] from 14.17.15 to 4.17.21 first.",
@@ -98,9 +104,14 @@ describe("Requirement: The model's plan is grounded", () => {
       assert.equal(accepted(text, LODASH), text);
     }
   });
+  test("a change's own versions are grounded, as its actions' are", () => {
+    const text = "Update [1] from 3.1.1 to 3.1.3: it brings 1.1.4 and closes GHSA-v8w9-2789-6hhr.";
+    assert.equal(accepted(text, bsonThroughMongodb()), "Update mongodb from 3.1.1 to 3.1.3: it brings 1.1.4 and closes GHSA-v8w9-2789-6hhr.");
+    rejected("Update [1] to 3.1.4.", bsonThroughMongodb());
+  });
 });
 
-describe("Requirement: A summary is plain, short and claims nothing the rules did not", () => {
+describe("Requirement: A model's plan is plain and short", () => {
   test("Scenario: Link or command", () => {
     for (const text of ["Details at https://example.com/x.", "Run npm install ejs to fix it.", "Details at evil.example/fix today.", "See docs.evil.example/fix."]) rejected(text);
   });
@@ -120,7 +131,7 @@ describe("Requirement: A summary is plain, short and claims nothing the rules di
     rejected("");
   });
 
-  test("Scenario: Too long", () => {
+  test("a line holds at most two sentences", () => {
     rejected("One. Two. Three.");
     assert.ok(accepted("One. Two."));
   });
@@ -142,23 +153,9 @@ describe("Requirement: A summary is plain, short and claims nothing the rules di
     rejected(GROUNDED, EJS, { maxLineLength: 50, maxSentences: 2 });
   });
 
-  test("Scenario: Exploit claim", () => {
+  test("a line says exploit only when an action is exploited", () => {
     const text = "Attackers exploit this to read files.";
     rejected(text);
     assert.equal(accepted(text, report(ejsTemplateInjection({ exploited: true }))), text);
-  });
-});
-
-// bson comes in through mongodb, and mongodb 3.1.3 is the first release to bring a fixed one: 3.1.3 is a change's
-// version, no action's.
-function bsonThroughMongodb(): ScanReport {
-  return prioritize([bsonViaMongodb()], 10, [], npmVersionScheme, registry(MONGODB_RELEASES));
-}
-
-describe("Requirement: The model's paragraph is grounded in the changes", () => {
-  test("a change's own versions are grounded, as its actions' are", () => {
-    const text = "Update [1] from 3.1.1 to 3.1.3: it brings 1.1.4 and closes GHSA-v8w9-2789-6hhr.";
-    assert.equal(accepted(text, bsonThroughMongodb()), "Update mongodb from 3.1.1 to 3.1.3: it brings 1.1.4 and closes GHSA-v8w9-2789-6hhr.");
-    rejected("Update [1] to 3.1.4.", bsonThroughMongodb());
   });
 });
