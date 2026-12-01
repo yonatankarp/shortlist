@@ -30,6 +30,10 @@ export class FakeFetch {
   }) as typeof fetch;
 }
 
+// The one address the request helpers' tests ask, and a fetch that answers it by `route`.
+export const SOURCE_URL = "https://source.example/data";
+export const fakeOf = (route: Route): FakeFetch => new FakeFetch({ [SOURCE_URL]: route });
+
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 
