@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { FakeFetch, json, noAnswer, type Route, type SentRequest } from "../../../../test/http-support.ts";
+import { OWN_LIMITS, OWN_PROMPT, OWN_PROMPT_FILLED, PROMPT_WITHOUT_SENTENCES, WITHOUT_SENTENCES_REFUSED } from "../../../../test/prompt-support.ts";
 import { EJS } from "../../../../test/summary-support.ts";
 import type { ScanReport } from "../../../domain/scan-report.ts";
 import { SUMMARY_LIMITS } from "../../../domain/summary.ts";
@@ -11,7 +12,6 @@ import { filledPrompt, readSummaryPrompt } from "./summary-prompt.ts";
 
 const BASE_URL = "https://models.example.com/v1";
 const ENDPOINT = `${BASE_URL}/chat/completions`;
-
 
 const answer = (content: string) => json({ choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] });
 const LINES = ["Today: update [1], which lets an attacker run code on your server.", "It crosses a major version."];
@@ -52,7 +52,8 @@ type Body = {
   readonly response_format: ResponseFormat;
 };
 
-const facts = (request: SentRequest) => JSON.parse((request.body as Body).messages[1]?.content ?? "");
+// The facts a request sent, as JSON.
+const facts = (request: SentRequest): unknown => JSON.parse((request.body as Body).messages[1]?.content ?? "");
 
 describe("ChatCompletionsSummarizer", () => {
   test("asks the chat completions API for the plan's lines as strict JSON, with the key as a bearer token", async () => {
@@ -120,22 +121,17 @@ describe("Requirement: A model's plan is plain and short", () => {
 });
 
 describe("the summary prompt", () => {
-  // A prompt of a test's own: each limit named once, and one named twice.
-  const OWN_PROMPT = "Write lines of at most {maxLineLength} characters and {maxSentences} sentence(s); {maxSentences} is the cap.";
-
   test("the prompt the server reads at startup is sent with every placeholder filled by the summary's limits", async () => {
     const rules = ((await sent(EJS)).body as Body).messages[0]?.content ?? "";
     assert.equal(rules, filledPrompt(readSummaryPrompt(), SUMMARY_LIMITS));
   });
 
   test("the summarizer sends the prompt it is given, with each placeholder replaced by its limit", async () => {
-    const request = await sent(EJS, { prompt: OWN_PROMPT, limits: { maxLineLength: 120, maxSentences: 1 } });
-    assert.equal((request.body as Body).messages[0]?.content, "Write lines of at most 120 characters and 1 sentence(s); 1 is the cap.");
+    const request = await sent(EJS, { prompt: OWN_PROMPT, limits: OWN_LIMITS });
+    assert.equal((request.body as Body).messages[0]?.content, OWN_PROMPT_FILLED);
   });
 
   test("a prompt whose placeholders do not match the limits is refused when the summarizer is made", () => {
-    assert.throws(() => summarizer(() => answer("{}"), { prompt: "Write lines of at most {maxLineLength} characters." }), {
-      message: "Placeholders the summary prompt leaves out: {maxSentences}.",
-    });
+    assert.throws(() => summarizer(() => answer("{}"), { prompt: PROMPT_WITHOUT_SENTENCES }), { message: WITHOUT_SENTENCES_REFUSED });
   });
 });

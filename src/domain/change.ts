@@ -2,7 +2,7 @@ import type { Advisory } from "./finding.ts";
 import { comparePaths, type Path, pathOf } from "./lockfile.ts";
 import { distinctAdvisoriesOf, type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
 import { Severity } from "./severity.ts";
-import { InRange, type SemverVersion, type VersionScheme } from "./version-scheme.ts";
+import type { SemverVersion, VersionScheme } from "./version-scheme.ts";
 
 // The range a release depends on each package with, by the package's name.
 export type DependencyRanges = Readonly<Record<string, string>>;
@@ -313,8 +313,3 @@ export const fullyFixes = ({ action, paths }: ChangeItem): boolean => paths.leng
 // The paths an item shows, shortest first: those its change covers, or every way in when it covers none.
 export const shownPaths = ({ action, paths }: ChangeItem): readonly Path[] =>
   Object.freeze((paths.length > 0 ? paths : action.ways.map(pathOf)).toSorted(comparePaths));
-
-// Every range declared for it admits its target, so refreshing package-lock.json fixes it everywhere.
-// shortcut: npm picks the highest version in range, which is taken to be clean when the lowest fixed one is in range.
-export const isRefresh = ({ to, wanted }: RemediationAction, scheme: VersionScheme): boolean =>
-  to !== undefined && wanted.length > 0 && wanted.every((range) => scheme.satisfies(to, range) === InRange.Yes);
