@@ -114,8 +114,8 @@ describe("Requirement: Updates that may need code changes are marked", () => {
     assert.equal(isBreaking("0.0.3", "0.0.4"), true);
   });
 
-  test("a version's release line is its major, its major and minor below 1.0.0, and the whole version on 0.0.x", () => {
-    assert.deepEqual(["4.0.10", "4.17.21-rc.1", "0.3.5", "0.0.3"].map(lineOf), ["4", "4", "0.3", "0.0.3"]);
+  test("a version's release line is its major, its major and minor below 1.0.0, and the whole version, pre-release included, on 0.0.x", () => {
+    assert.deepEqual(["4.0.10", "4.17.21-rc.1", "0.3.5", "0.0.3", "0.0.3-beta.1"].map(lineOf), ["4", "4", "0.3", "0.0.3", "0.0.3-beta.1"]);
   });
 
   test("an update may need code changes exactly when it leaves its release line", () => {
@@ -127,6 +127,8 @@ describe("Requirement: Updates that may need code changes are marked", () => {
       upgrade("0.0.3", "0.0.4"),
       upgrade("0.0.8", "1.2.6"),
       upgrade("1.0.0-beta.1", "1.0.0"),
+      upgrade("0.0.3-beta.1", "0.0.3"),
+      upgrade("0.0.3-beta.1", "0.0.3-beta.2"),
     ];
     for (const { from, to } of upgrades) assert.equal(lineOf(from) !== lineOf(to), isBreaking(from, to), `${from} -> ${to}`);
   });
