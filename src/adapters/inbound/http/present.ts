@@ -23,18 +23,9 @@ import {
   tone,
   warningOf,
 } from "./change-phrase.ts";
-import {
-  type BarPart,
-  barParts,
-  calmText,
-  contextParts,
-  failureReasons,
-  headline,
-  pastCapText,
-  SKIPPED_HEADING,
-  STEP_LABEL,
-  verdictNote,
-} from "./phrase.ts";
+import { type BarPart, barParts } from "./bar-parts.ts";
+import { failureReasons, STEP_LABEL } from "./phrase.ts";
+import { calmText, contextParts, headline, pastCapText, SKIPPED_HEADING, verdictNote } from "./report-phrase.ts";
 import { planText } from "./plan-phrase.ts";
 import { skipReason } from "../../skip-reason.ts";
 

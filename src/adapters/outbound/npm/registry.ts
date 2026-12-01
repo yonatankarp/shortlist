@@ -2,7 +2,8 @@ import type { Logger, PackageRegistry, ReleaseCache } from "../../../application
 import { type Release, Releases } from "../../../domain/change.ts";
 import { unreachable } from "../../../domain/unreachable.ts";
 import { eachAtMost } from "../at-once.ts";
-import { type AnyHttpFailure, type Fetch, fetchJson, HttpOutcomeKind, type RequestOptions, UnreadableOutcome } from "../http.ts";
+import type { Fetch, RequestOptions } from "../http.ts";
+import { type AnyHttpFailure, fetchJson, HttpOutcomeKind, UnreadableOutcome } from "../http-outcome.ts";
 import { isRecord } from "../json.ts";
 import { printable } from "../printable.ts";
 import { ENTRY_LISTS, rangesIn } from "./dependency-lists.ts";
