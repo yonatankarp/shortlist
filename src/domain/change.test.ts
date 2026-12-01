@@ -11,7 +11,7 @@ import {
   toughCookieViaRequest,
 } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
-import { type AnyChange, Difficulty, Group, ChangeKind, OverrideChange, PackageChange, planChanges, RefreshChange, registryNames, UpdateChange, Urgency, Releases } from "./change.ts";
+import { type AnyChange, Difficulty, Group, ChangeKind, OverrideChange, PackageChange, planChanges, RefreshChange, registryNames, shownPaths, UpdateChange, Urgency, Releases } from "./change.ts";
 import { Severity } from "./severity.ts";
 
 // The changes for findings given in rank order, one action each. Which list a finding is on, and the rank order itself,
@@ -358,5 +358,25 @@ describe("Change", () => {
     ];
     assert.deepEqual(changes.map(({ kind }) => kind), [ChangeKind.Refresh, ChangeKind.Update, ChangeKind.Override, ChangeKind.Package]);
     for (const change of changes) assert.ok(Object.isFrozen(change), change.kind);
+  });
+});
+
+describe("Requirement: An indirect package shows how it got in", () => {
+  const qs = actionFor(
+    finding({ name: "qs", direct: false, ways: [way("express@1.0.0 ^1.0.0", "body-parser@1.0.0 ^1.0.0", "qs@1.0.0 ^1.0.0"), way("request@1.0.0 ^1.0.0", "qs@1.0.0 ^1.0.0")] }),
+  );
+
+  test("an item shows the paths its change covers, the shortest first", () => {
+    const shown = shownPaths({ action: qs, paths: [["express", "body-parser", "qs"], ["request", "qs"]] });
+    assert.deepEqual(shown, [["request", "qs"], ["express", "body-parser", "qs"]]);
+    assert.ok(Object.isFrozen(shown));
+  });
+
+  test("an item whose change covers none of its ways shows every way in, the Path first", () => {
+    assert.deepEqual(shownPaths({ action: qs, paths: [] }), [["request", "qs"], ["express", "body-parser", "qs"]]);
+  });
+
+  test("a package with no way in shows none", () => {
+    assert.deepEqual(shownPaths({ action: actionFor(finding({ name: "qs", direct: false })), paths: [] }), []);
   });
 });

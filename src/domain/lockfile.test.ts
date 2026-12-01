@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { v } from "../../test/domain-support.ts";
-import { Dependency, InstalledVersion, Listing, LockfileContents, type Way } from "./lockfile.ts";
+import { comparePaths, Dependency, InstalledVersion, Listing, LockfileContents, pathOf, type Way } from "./lockfile.ts";
 
 const dependency = (name: string, version: string, dev = false): Dependency =>
   Dependency.of({ name, version: v(version), direct: true, dev, ways: [], wanted: [] });
@@ -52,6 +52,12 @@ describe("Requirement: An indirect package shows how it got in", () => {
     const ways = [wayThrough("a", "deep", "qs"), wayThrough("z", "qs"), wayThrough("y", "qs")];
     const indirect = qs([listing(false, false)], ways);
     assert.deepEqual({ path: indirect.path, otherWays: indirect.otherWays, ways: indirect.ways }, { path: ["y", "qs"], otherWays: 2, ways });
+  });
+
+  test("paths are ordered as ways are: the shorter first, then on a tie the first by name", () => {
+    const paths = [["a", "deep", "qs"], ["z", "qs"], ["y", "qs"], ["y", "qs"]];
+    assert.deepEqual(paths.toSorted(comparePaths), [["y", "qs"], ["y", "qs"], ["z", "qs"], ["a", "deep", "qs"]]);
+    assert.deepEqual(pathOf(wayThrough("express", "body-parser", "qs")), ["express", "body-parser", "qs"]);
   });
 
   test("Scenario: Direct dependency", () => {
