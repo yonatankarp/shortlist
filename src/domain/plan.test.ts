@@ -5,7 +5,18 @@ import { finding, fixedIn, registry, v } from "../../test/domain-support.ts";
 import { flatmapStreamViaEventStream, REQUEST_RELEASES, toughCookieViaRequest } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
 import { type Change, Releases } from "./change.ts";
-import { type AnyPlanLine, PlanLineKind, planOf } from "./plan.ts";
+import {
+  type AnyPlanLine,
+  type BlockedLine,
+  type CleanLine,
+  type NeedsWorkLine,
+  PlanLineKind,
+  planOf,
+  type QuickWinsLine,
+  type RiskLine,
+  type TodayLine,
+  type WaitingLine,
+} from "./plan.ts";
 import { prioritize } from "./prioritize.ts";
 import { Severity } from "./severity.ts";
 import { unreachable } from "./unreachable.ts";
@@ -31,10 +42,19 @@ const APP: Finding[] = [
 ];
 
 const plan = (findings: readonly Finding[], releases: Releases = Releases.none()) => planOf(prioritize(findings, 120, [], npmVersionScheme, releases));
-const names = (changes: readonly Change[]) => changes.map(({ name, items }) => name ?? items[0]?.action.name);
+// Changes by the package each names.
+type Names = readonly (string | undefined)[];
+
+const names = (changes: readonly Change[]): Names => changes.map(({ name, items }) => name ?? items[0]?.action.name);
+
+// A plan line as plain data, each change by its name.
+type ShownToday = Omit<TodayLine, "changes" | "first"> & { readonly changes: Names; readonly first: string | undefined };
+type ShownNeedsWork = Omit<NeedsWorkLine, "changes"> & { readonly changes: Names };
+type ShownBlocked = Omit<BlockedLine, "noFix" | "overrides"> & { readonly noFix: Names; readonly overrides: Names };
+type ShownLine = ShownToday | ShownNeedsWork | ShownBlocked | CleanLine | WaitingLine | QuickWinsLine | RiskLine;
 
 // A line as plain data with its changes as names, so a test reads what the line is about.
-function shown(line: AnyPlanLine) {
+function shown(line: AnyPlanLine): ShownLine {
   switch (line.kind) {
     case PlanLineKind.Today:
       return { ...line, changes: names(line.changes), first: line.first && names([line.first])[0] };
