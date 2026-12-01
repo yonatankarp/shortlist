@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { finding, fixedIn, malicious, v } from "../../../../test/domain-support.ts";
-import { bsonUnderMongodb, MONGODB, MONGODB_RELEASES } from "../../../../test/presenter-support.ts";
+import { bsonUnderMongodb, MONGODB, MONGODB_RELEASES, nested } from "../../../../test/presenter-support.ts";
 import { DataSource, SourceUnavailableFailure } from "../../../domain/failure.ts";
 import { AffectedRange, type Finding } from "../../../domain/finding.ts";
 import { Releases } from "../../../domain/change.ts";
@@ -211,6 +211,15 @@ describe("Requirement: Findings become actions", () => {
     const { change } = changeFixing("chalk", [malicious({ name: "chalk", version: "5.6.1" })]);
     assert.equal(change.warning, "Its install scripts may already have run on developer machines and in CI. Treat those as compromised and rotate their secrets.");
     assert.equal(changeFixing("qs", [finding({ name: "qs", exploited: true })]).change.warning, undefined);
+  });
+
+  test("a refresh that removes a malicious package carries the warning, and a parent upgrade none", () => {
+    const fsevents = nested("fsevents", "1.2.9", "1.2.11", [["nodemon", "chokidar", "fsevents"]], ["^1.2.7"], { id: "MAL-2023-1", malicious: true, severity: Severity.Unrated });
+    const minimist = nested("minimist", "1.2.0", "1.2.6", [["grunt", "minimist"]], ["^1.2.0"]);
+    const refresh = presented([fsevents, minimist]).start;
+    assert.deepEqual([refresh?.title, refresh?.warning], ["Remove fsevents 1.2.9", "Its install scripts may already have run on developer machines and in CI. Treat those as compromised and rotate their secrets."]);
+    const upgrade = presented([bsonUnderMongodb(), MONGODB], Releases.of(MONGODB_RELEASES)).start;
+    assert.deepEqual([upgrade?.title, upgrade?.warning], ["Update mongodb to 3.1.13", undefined]);
   });
 });
 
