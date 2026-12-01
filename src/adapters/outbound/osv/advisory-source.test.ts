@@ -9,28 +9,12 @@ import { DataSource, FailureKind } from "../../../domain/failure.ts";
 import type { Dependency } from "../../../domain/lockfile.ts";
 import { SkippedKind } from "../../../domain/skipped.ts";
 import { Severity } from "../../../domain/severity.ts";
+import { LODASH_RECORD } from "../../../../test/osv-support.ts";
 import { osvAdvisoryIds } from "./advisory-ids.ts";
 import { OsvAdvisorySource, type QueryBatch } from "./advisory-source.ts";
 
 const BATCH = "https://api.osv.dev/v1/querybatch";
 const vuln = (id: string) => `https://api.osv.dev/v1/vulns/${id}`;
-
-// Shaped like OSV.dev's records, trimmed to the fields the adapter reads plus a few it must ignore.
-const LODASH_RECORD = {
-  id: "GHSA-35jh-r3h4-6jhm",
-  modified: "2024-03-01T00:00:00Z",
-  summary: "Command Injection in lodash",
-  details: "lodash versions prior to 4.17.21 are vulnerable to Command Injection via the template function.",
-  aliases: ["CVE-2021-23337"],
-  affected: [
-    {
-      package: { ecosystem: "npm", name: "lodash" },
-      ranges: [{ type: "SEMVER", events: [{ introduced: "0" }, { fixed: "4.17.21" }] }],
-      database_specific: { source: "https://example.test/advisories" },
-    },
-  ],
-  database_specific: { severity: "HIGH", cwe_ids: ["CWE-77"] },
-};
 
 // Malicious-package records, trimmed the same way.
 const FLATMAP_RECORD = {
