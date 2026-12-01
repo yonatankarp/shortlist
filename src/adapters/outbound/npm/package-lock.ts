@@ -12,7 +12,7 @@ import { PackageTree } from "./package-tree.ts";
 export const PACKAGE_LOCK = "package-lock.json";
 
 // The lockfile versions npm 7 and later write, the ones with a `packages` section.
-const READABLE_VERSIONS: readonly unknown[] = [2, 3];
+const READABLE_VERSIONS: readonly unknown[] = Object.freeze([2, 3]);
 
 // The `packages` section of a lockfile npm 7 or later wrote. Anything else, JSON or not, is a lockfile it cannot read.
 function packagesOf(text: string): PackageJson {

@@ -5,7 +5,7 @@ import { npmVersionScheme } from "./version-scheme.ts";
 
 export const NODE_MODULES = "node_modules/";
 const NO_VERSION = "(none)"; // what the log shows for an entry without a version
-const GIT_PREFIXES = ["git+", "git:", "github:"] as const;
+const GIT_PREFIXES = Object.freeze(["git+", "git:", "github:"] as const);
 const REGISTRY_TARBALL = /^https?:\/\/.+\/-\/[^/]+\.tgz$/; // …/-/name-version.tgz
 
 // An entry of `packages` as the JSON holds it: an object, its fields not yet checked.
