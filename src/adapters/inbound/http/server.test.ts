@@ -21,7 +21,7 @@ import { ScanFailure } from "../../../application/scan-failure.ts";
 import { NoLockfileFailure } from "../../../domain/failure.ts";
 import type { LockfileContents } from "../../../domain/lockfile.ts";
 import { ScanKind, ScanStep } from "../../../domain/scan.ts";
-import { buildServer } from "./server.ts";
+import { buildServer, LISTEN_HOST } from "./server.ts";
 
 const EXPRESS_URL = "https://github.com/expressjs/express";
 const URL_REQUIRED = 'A repository URL is required, at most 2,048 characters: send {"url": "https://github.com/owner/name"}.';
@@ -242,7 +242,7 @@ describe("Requirement: Progress is streamed as server-sent events", () => {
   test("a client that disconnects is no longer watched", async () => {
     const { app, scans } = api({ lockfiles: new FakeLockfileSource(() => new Promise(() => {})) });
     const id = await startedId(app);
-    const address = await app.listen({ host: "127.0.0.1", port: 0 });
+    const address = await app.listen({ host: LISTEN_HOST, port: 0 });
     try {
       const client = new AbortController();
       const response = await fetch(`${address}/api/scans/${id}/events`, { signal: client.signal });
@@ -266,10 +266,10 @@ type HostAnswer = { readonly status: number; readonly body: Readonly<Record<stri
 // A GET to a listening server with the Host header given; {port} is the port it listens on.
 async function withHost(host: string): Promise<HostAnswer> {
   const { app } = api();
-  const { port } = new URL(await app.listen({ host: "127.0.0.1", port: 0 }));
+  const { port } = new URL(await app.listen({ host: LISTEN_HOST, port: 0 }));
   try {
     return await new Promise((resolve, reject) => {
-      const sent = request({ host: "127.0.0.1", port, path: `/api/scans/${NO_SCAN_HAS_THIS_ID}`, headers: { host: host.replace("{port}", port) } }, (response) => {
+      const sent = request({ host: LISTEN_HOST, port, path: `/api/scans/${NO_SCAN_HAS_THIS_ID}`, headers: { host: host.replace("{port}", port) } }, (response) => {
         let text = "";
         response.on("data", (chunk) => (text += chunk));
         response.on("end", () => resolve({ status: response.statusCode ?? 0, body: JSON.parse(text) }));

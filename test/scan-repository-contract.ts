@@ -8,7 +8,9 @@ import { Scan, ScanKind } from "../src/domain/scan.ts";
 import { ScanId } from "../src/domain/scan-id.ts";
 
 const EXPRESS = RepoRef.of("expressjs", "express");
-const ID = ScanId.of("019a6c2e-7c1f-7e3a-9b1d-4f2a8c3e5d10");
+// The scan id the contract saves under, for an implementation's own tests too.
+export const SCAN_ID = "019a6c2e-7c1f-7e3a-9b1d-4f2a8c3e5d10";
+const ID = ScanId.of(SCAN_ID);
 const OTHER_ID = ScanId.of("019a6c2f-1a2b-7c3d-8e4f-5a6b7c8d9e0f");
 
 export function scanRepositoryContract(make: () => ScanRepository): void {
