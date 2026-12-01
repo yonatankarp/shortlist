@@ -42,4 +42,6 @@ export interface RepoAddressScheme {
   parse(input: string): RepoRef;
   // The address parse reads back as the same repository.
   addressOf(repo: RepoRef): string;
+  // The form of an address, with "owner" and "name" in place, to show a customer what to send.
+  readonly example: string;
 }
