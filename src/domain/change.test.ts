@@ -359,6 +359,35 @@ describe("Change", () => {
     assert.deepEqual(changes.map(({ kind }) => kind), [ChangeKind.Refresh, ChangeKind.Update, ChangeKind.Override, ChangeKind.Package]);
     for (const change of changes) assert.ok(Object.isFrozen(change), change.kind);
   });
+
+  test("names the release lines it crosses, and none for a version it does not have", () => {
+    const [update] = changesOf([finding({ name: "minimist", version: "0.0.8", ranges: fixedIn("1.2.6") })]);
+    const [refresh] = changesOf([minimistViaMkdirpAndRc()]);
+    assert.deepEqual([update?.fromLine, update?.toLine, refresh?.fromLine, refresh?.toLine], ["0.0.8", "1", undefined, undefined]);
+  });
+
+  test("names the direct dependencies its paths come in through, each once, and a direct package as its own", () => {
+    const underGrunt = (name: string) =>
+      finding({ name, version: "1.2.0", direct: false, ways: [way("grunt@1.0.0 ^1.0.0", `${name}@1.2.0 ^1.2.0`)], wanted: ["^1.2.0"], ranges: fixedIn("1.2.6") });
+    const [grunt] = changesOf([underGrunt("ini"), underGrunt("kind-of")]);
+    const [refresh] = changesOf([minimistViaMkdirpAndRc()]);
+    const [lodash] = changesOf([finding({ name: "lodash" })]);
+    assert.deepEqual([grunt?.parents, refresh?.parents, lodash?.parents], [["grunt"], ["mkdirp", "rc"], ["lodash"]]);
+    assert.ok(Object.isFrozen(grunt?.parents));
+  });
+
+  test("names the malicious package it removes, if any", () => {
+    const [removal] = changesOf([flatmapStreamViaEventStream()]);
+    const [update] = changesOf([finding({ name: "lodash" })]);
+    assert.deepEqual([removal?.removes?.name, update?.removes], ["flatmap-stream", undefined]);
+  });
+
+  test("holds each advisory of the actions it fixes once", () => {
+    const lodash = [finding({ name: "lodash", id: "A", ranges: fixedIn("4.17.19") }), finding({ name: "lodash", id: "B", ranges: fixedIn("4.17.21") })];
+    const [change] = changesOf(lodash);
+    assert.deepEqual(change?.advisories.map(({ id }) => id), ["A", "B"]);
+    assert.ok(Object.isFrozen(change?.advisories));
+  });
 });
 
 describe("Requirement: An indirect package shows how it got in", () => {

@@ -13,12 +13,15 @@ function rejection(input: string): string {
   assert.fail(`expected ${input} to be rejected`);
 }
 
-function assertRef(input: string, expected: { owner: string; name: string }): void {
+// The owner and name a URL should read as.
+type RepoName = Pick<RepoRef, "owner" | "name">;
+
+function assertRef(input: string, expected: RepoName): void {
   const ref = parseRepoUrl(input);
   assert.deepEqual({ owner: ref.owner, name: ref.name }, expected);
 }
 
-const EXPRESS = { owner: "expressjs", name: "express" };
+const EXPRESS: RepoName = { owner: "expressjs", name: "express" };
 const NOT_A_URL = /^This is not a web address\. Paste the repository's URL, for example https:\/\/github\.com\/expressjs\/express\.$/;
 const OTHER_HOST = /^Only github\.com repositories can be scanned/;
 const NOT_THE_REPOSITORY = /^Link to the repository itself/;
@@ -50,7 +53,7 @@ describe("parseRepoUrl", () => {
 
   test("a reference without a scheme is read as https only when its first part is a host name", () => {
     assert.match(rejection("expressjs/express"), NOT_A_URL);
-    assert.match(rejection("gitlab.com/expressjs/express"), OTHER_HOST);
+    assert.match(rejection("example.com/expressjs/express"), OTHER_HOST);
     assert.match(rejection("ghp_secret123@github.com/expressjs/express"), CREDENTIALS);
   });
 });
@@ -66,7 +69,7 @@ describe("Requirement: A scan starts from a public GitHub repository URL", () =>
   });
 
   test("another host", () => {
-    assert.match(rejection("https://gitlab.com/expressjs/express"), OTHER_HOST);
+    assert.match(rejection("https://example.com/expressjs/express"), OTHER_HOST);
   });
 
   test("Scenario: Not a repository", () => {
