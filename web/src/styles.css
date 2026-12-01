@@ -122,6 +122,123 @@ h1 {
   letter-spacing: -0.02em;
 }
 
+/* Grouped inset list: rows on the grouped page. */
+.list {
+  background: var(--cell);
+  border-radius: var(--r-m);
+  overflow: hidden;
+  box-shadow: var(--shadow);
+}
+.list > li + li {
+  border-top: 0.5px solid var(--sep);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 10px var(--s2);
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.row:focus-visible {
+  outline-offset: -3px;
+}
+.row .t {
+  flex: 1;
+  min-width: 0;
+  font-weight: 500;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Severity: the dot is never the only cue; the chip says it in words. */
+.dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--sev-low);
+}
+.dot.critical {
+  background: var(--sev-critical);
+}
+.dot.high {
+  background: var(--sev-high);
+}
+.dot.moderate {
+  background: var(--sev-moderate);
+}
+
+/* Difficulty: one tag per change, its colour and its words saying how hard it is. */
+.tag {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--label-2);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.tag[data-difficulty="drop-in"] {
+  background: var(--ok-tint);
+  color: var(--ok-text);
+}
+.tag[data-difficulty="code-changes"] {
+  background: var(--high-tint);
+  color: var(--high-text);
+}
+.tag[data-difficulty="remove"] {
+  background: var(--remove);
+  color: #ffffff;
+}
+.tag .short {
+  display: none;
+}
+
+/* A change's row: its risk, title, what it fixes, its difficulty. */
+.changes .row {
+  padding: 10px 12px 10px var(--s2);
+}
+.changes .row .t {
+  flex: none;
+  max-width: 60%;
+}
+.changes .row:has(.dot.critical) .t {
+  font-weight: 600;
+}
+.row .fx {
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--label-2);
+  font-size: 14px;
+}
+.risk {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 66px;
+  color: var(--label-2);
+  font-size: 12px;
+}
+.risk .dot {
+  width: 8px;
+  height: 8px;
+}
+
 /* Disclosures */
 .chev {
   color: var(--label-3);
@@ -130,6 +247,70 @@ h1 {
 }
 [aria-expanded="true"] > .chev {
   transform: rotate(90deg);
+}
+
+/* What Details holds */
+.more {
+  display: grid;
+  gap: 12px;
+  padding: 4px var(--s2) var(--s2) calc(var(--s2) + 10px + 12px);
+  color: var(--label-2);
+  font-size: 14px;
+}
+.more .via {
+  overflow-wrap: anywhere;
+}
+.more .warning {
+  color: var(--danger-text);
+}
+.advisories {
+  display: grid;
+  gap: 6px;
+}
+.advisories li {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  column-gap: var(--s2);
+}
+.advisories .id {
+  font: 12px/1.9 ui-monospace, monospace;
+  color: var(--label-2);
+}
+.advisories .sum {
+  color: var(--label-2);
+}
+.advisories .plain {
+  display: block;
+  color: var(--label);
+}
+/* A change's Details: one block per package it fixes. */
+.changes .more {
+  padding: 0 var(--s2) var(--s2);
+}
+.pkgs {
+  display: grid;
+  gap: 12px;
+}
+.pkg {
+  display: grid;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--sep);
+}
+.pkg .pn {
+  color: var(--label);
+}
+.pkg .pn b {
+  font-weight: 600;
+}
+.nofix {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--label-2);
+  font-size: 12px;
+  font-weight: 500;
 }
 
 /* The end of a scan: a check (finished) or an X in a calm grey circle (failed) that draws itself once. */
@@ -191,5 +372,42 @@ h1 {
 @media (max-width: 600px) {
   h1 {
     font-size: 22px;
+  }
+  .row {
+    gap: 8px;
+    padding: 10px 12px 10px 14px;
+  }
+  .row .t {
+    font-size: 15px;
+    letter-spacing: -0.01em;
+  }
+  .tag .short {
+    display: inline;
+  }
+  .changes .row .t {
+    flex: 1;
+    max-width: none;
+  }
+  .row .fx {
+    display: none;
+  }
+  .risk {
+    width: auto;
+  }
+  /* Clipped, not removed: screen readers still hear the risk and the long difficulty. */
+  .risk span,
+  .tag .long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .advisories li {
+    grid-template-columns: 1fr;
+  }
+  .more {
+    padding-left: calc(14px + 10px + 8px);
   }
 }
