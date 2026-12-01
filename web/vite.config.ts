@@ -7,5 +7,6 @@ export default defineConfig({
   plugins: [react()],
   // changeOrigin: the API answers only requests whose Host is its own 127.0.0.1:3000.
   server: { proxy: { "/api": { target: "http://127.0.0.1:3000", changeOrigin: true } } },
-  test: { environment: "happy-dom", include: ["src/**/*.test.tsx"] },
+  // css: the page tests read styles.css as text to check its reduced-motion rules.
+  test: { environment: "happy-dom", include: ["src/**/*.test.tsx"], css: { include: /styles\.css/ } },
 });
