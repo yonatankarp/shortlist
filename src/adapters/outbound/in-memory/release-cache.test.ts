@@ -6,7 +6,10 @@ import { InMemoryReleaseCache } from "./release-cache.ts";
 
 const releases = (version: string): readonly Release[] => [{ version: v(version), dependencies: {} }];
 
-function cache(maxNames = 3) {
+// A cache on a clock the test moves forward.
+type Clocked = { readonly made: InMemoryReleaseCache; readonly later: (ms: number) => number };
+
+function cache(maxNames = 3): Clocked {
   let now = 0;
   const made = new InMemoryReleaseCache({ maxAgeMs: 100, maxNames, now: () => now });
   return { made, later: (ms: number) => (now += ms) };
