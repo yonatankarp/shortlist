@@ -1,22 +1,25 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { finding, fixedIn, malicious, v } from "../../../../test/domain-support.ts";
+import { EXAMPLE_ADDRESSES, finding, fixedIn, malicious, v } from "../../../../test/domain-support.ts";
 import { bsonUnderMongodb, MONGODB, MONGODB_RELEASES, nested } from "../../../../test/presenter-support.ts";
-import { DataSource, SourceUnavailableFailure } from "../../../domain/failure.ts";
+import { DataSource, RepositoryNotFoundFailure, SourceUnavailableFailure } from "../../../domain/failure.ts";
 import { AffectedRange, type Finding } from "../../../domain/finding.ts";
 import { Releases } from "../../../domain/change.ts";
 import { prioritize, rankActions, reportOf } from "../../../domain/prioritize.ts";
 import { RepoRef } from "../../../domain/repo-ref.ts";
-import { Scan } from "../../../domain/scan.ts";
+import { type AnyScan, Scan } from "../../../domain/scan.ts";
 import { ScanId } from "../../../domain/scan-id.ts";
 import { Severity } from "../../../domain/severity.ts";
 import { skip, SkippedKind } from "../../../domain/skipped.ts";
 import { Summary, SUMMARY_LIMITS } from "../../../domain/summary.ts";
 import { npmVersionScheme } from "../../outbound/npm/version-scheme.ts";
-import { type ChangeView, type PackageView, presentReport, presentScan } from "./present.ts";
+import { gitHubAddressScheme } from "../github-address.ts";
+import { type ChangeView, type PackageView, presentReport, presentScan, type ScanView } from "./present.ts";
 
 const ID = "019a6c2e-7c1f-7e3a-9b1d-4f2a8c3e5d10";
 const queued = () => Scan.create(ScanId.of(ID), RepoRef.of("expressjs", "express"));
+// A scan as the API shows it, its repository on github.com.
+const shown = (scan: AnyScan): ScanView => presentScan(scan, gitHubAddressScheme);
 const STEPS = [
   { step: "reading-lockfile", label: "Reading package-lock.json" },
   { step: "looking-up-advisories", label: "Looking up advisories" },
@@ -48,43 +51,51 @@ function changeFixing(name: string, findings: readonly Finding[]): ChangeAndPack
 
 describe("Requirement: A scan's progress is shown in named steps", () => {
   test("a queued scan lists the six steps and has no current one", () => {
-    assert.deepEqual(presentScan(queued()), { id: ID, repo: { owner: "expressjs", name: "express", url: "github.com/expressjs/express" }, status: "queued", ended: false, steps: STEPS, stepIndex: undefined, reason: undefined, report: undefined });
+    assert.deepEqual(shown(queued()), { id: ID, repo: { owner: "expressjs", name: "express", url: "github.com/expressjs/express" }, status: "queued", ended: false, steps: STEPS, stepIndex: undefined, reason: undefined, report: undefined });
   });
 
   test("Scenario: Running", () => {
-    const scan = presentScan(queued().start().advance());
+    const scan = shown(queued().start().advance());
     assert.equal(scan.status, "running");
     assert.equal(scan.stepIndex, 1);
     assert.equal(scan.steps[scan.stepIndex]?.label, "Looking up advisories");
   });
 
   test("a completed scan is shown at the step it completed at, with its report", () => {
-    const scan = presentScan(queued().start().advance().complete(REPORT, Summary.plan()));
+    const scan = shown(queued().start().advance().complete(REPORT, Summary.plan()));
     assert.deepEqual([scan.stepIndex, scan.reason, scan.report?.headline], [1, undefined, "Make 1 update"]);
   });
 
   test("a failed scan gives the reason for its failure, and no report", () => {
-    const scan = presentScan(queued().start().fail(DOWN));
+    const scan = shown(queued().start().fail(DOWN));
     assert.deepEqual([scan.reason, scan.report], ["GitHub is unavailable right now. Try again in a few minutes.", undefined]);
   });
 
   test("every status gives every key, in the same order", () => {
     const statuses = [queued(), queued().start(), queued().start().complete(REPORT, Summary.plan()), queued().fail(DOWN)];
     for (const scan of statuses) {
-      assert.deepEqual(Object.keys(presentScan(scan)), ["id", "repo", "status", "ended", "steps", "stepIndex", "reason", "report"], scan.kind);
+      assert.deepEqual(Object.keys(shown(scan)), ["id", "repo", "status", "ended", "steps", "stepIndex", "reason", "report"], scan.kind);
     }
+  });
+});
+
+describe("the scan's repository", () => {
+  test("its address, and the reason it was not found, come from the address scheme passed in", () => {
+    const scan = presentScan(queued().fail(RepositoryNotFoundFailure.of()), EXAMPLE_ADDRESSES);
+    assert.equal(scan.repo.url, "example.com/expressjs/express");
+    assert.equal(scan.reason, "example.com/expressjs/express was not found. Check the URL; only public repositories can be scanned.");
   });
 });
 
 describe("Requirement: A failed scan keeps its step", () => {
   test("Scenario: Failed at a step", () => {
-    const scan = presentScan(queued().start().advance().fail(DOWN));
+    const scan = shown(queued().start().advance().fail(DOWN));
     assert.equal(scan.status, "failed");
     assert.equal(scan.stepIndex, 1);
   });
 
   test("a scan that failed while queued has no step index", () => {
-    assert.equal(presentScan(queued().fail(DOWN)).stepIndex, undefined);
+    assert.equal(shown(queued().fail(DOWN)).stepIndex, undefined);
   });
 });
 
@@ -92,12 +103,12 @@ describe("Requirement: A model may reword the plan", () => {
   test("Scenario: AI-written badge", () => {
     const lines = ["Today: update [1] to 4.17.21, which closes GHSA-35jh-r3h4-6jhm."];
     const scan = queued().start().complete(REPORT, Summary.of(REPORT, lines, SUMMARY_LIMITS));
-    assert.deepEqual(presentScan(scan).report?.plan, { lines: ["Today: update lodash to 4.17.21, which closes GHSA-35jh-r3h4-6jhm."], byModel: true });
+    assert.deepEqual(shown(scan).report?.plan, { lines: ["Today: update lodash to 4.17.21, which closes GHSA-35jh-r3h4-6jhm."], byModel: true });
   });
 
   test("Scenario: No model configured", () => {
     const scan = queued().start().complete(REPORT, Summary.plan());
-    assert.deepEqual(presentScan(scan).report?.plan, { lines: ["Today: update lodash to 4.17.21."], byModel: false });
+    assert.deepEqual(shown(scan).report?.plan, { lines: ["Today: update lodash to 4.17.21."], byModel: false });
   });
 });
 
