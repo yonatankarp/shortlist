@@ -19,6 +19,7 @@ type ScanReportOf = {
   readonly canWaitChanges: readonly AnyChange[]; // what fixes Can wait
   readonly packagesChecked: number; // distinct name and version pairs read from the lockfile
   readonly skipped: readonly Skipped[];
+  readonly maxRegistryNames: number; // the cap the registry was asked under
 };
 
 // What a verdict is worked out from: every action, and those to fix first.
@@ -30,17 +31,16 @@ type VerdictRule = { readonly verdict: Verdict; readonly applies: (lists: Verdic
 const isCritical = (action: RemediationAction) => urgentSeverityOf(action) === Severity.Critical;
 
 // A report gets the verdict of the first rule that applies, so a new verdict is one more entry: clean without
-// findings, nothing urgent with nothing to fix first, else as urgent as its most urgent action. The last rule
-// always applies, since what is left in Fix first is high.
-const VERDICTS: readonly VerdictRule[] = [
-  { verdict: Verdict.Clean, applies: ({ actions }) => actions.length === 0 },
-  { verdict: Verdict.NothingUrgent, applies: ({ fixFirst }) => fixFirst.length === 0 },
-  { verdict: Verdict.Critical, applies: ({ fixFirst }) => fixFirst.some(isCritical) },
-  { verdict: Verdict.High, applies: () => true },
-];
+// findings, nothing urgent with nothing to fix first, critical when an action to fix first is. Otherwise it is high,
+// since what is left in Fix first is high.
+const VERDICTS: readonly VerdictRule[] = Object.freeze([
+  { verdict: Verdict.Clean, applies: ({ actions }: VerdictLists) => actions.length === 0 },
+  { verdict: Verdict.NothingUrgent, applies: ({ fixFirst }: VerdictLists) => fixFirst.length === 0 },
+  { verdict: Verdict.Critical, applies: ({ fixFirst }: VerdictLists) => fixFirst.some(isCritical) },
+]);
 
 function verdictOf(lists: VerdictLists): Verdict {
-  return VERDICTS.find(({ applies }) => applies(lists))!.verdict; // the last rule always applies
+  return VERDICTS.find(({ applies }) => applies(lists))?.verdict ?? Verdict.High;
 }
 
 // So the verdict is never read as hiding a critical advisory it set aside. urgentSeverityOf puts every runtime
@@ -61,6 +61,7 @@ export class ScanReport {
   readonly canWaitChanges: readonly AnyChange[];
   readonly packagesChecked: number;
   readonly skipped: readonly Skipped[];
+  readonly maxRegistryNames: number;
 
   private constructor(report: ScanReportOf) {
     this.fixFirst = report.fixFirst;
@@ -69,6 +70,7 @@ export class ScanReport {
     this.canWaitChanges = report.canWaitChanges;
     this.packagesChecked = report.packagesChecked;
     this.skipped = report.skipped;
+    this.maxRegistryNames = report.maxRegistryNames;
   }
 
   get verdict(): Verdict {
@@ -78,6 +80,11 @@ export class ScanReport {
   // Distinct critical advisories in Can wait; 0 when the verdict is critical.
   get criticalWaiting(): number {
     return criticalWaitingIn(this.canWait, this.verdict);
+  }
+
+  // How many changes, in both lists, name the package itself only because the cap left out a name their way needed.
+  get changesPastCap(): number {
+    return [...this.changes, ...this.canWaitChanges].filter(({ pastCap }) => pastCap).length;
   }
 
   // Fix first, then Can wait, frozen like the lists it joins.

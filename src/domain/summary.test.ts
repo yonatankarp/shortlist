@@ -9,9 +9,10 @@ import { prioritize } from "./prioritize.ts";
 import { Severity } from "./severity.ts";
 import type { ScanReport } from "./scan-report.ts";
 import { InvalidSummary, Summary, SUMMARY_LIMITS, type SummaryLimits } from "./summary.ts";
+import { Releases } from "./change.ts";
 
 function report(...findings: Finding[]): ScanReport {
-  return prioritize(findings, 10, [], npmVersionScheme, new Map());
+  return prioritize(findings, 10, [], npmVersionScheme, Releases.none());
 }
 
 // ejs 1.0.0 → 3.1.7, resolving GHSA-phwq-j96m-2c2q, whose CVE alias is CVE-2022-29078.
