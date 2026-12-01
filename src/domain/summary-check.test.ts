@@ -1,26 +1,19 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { reportOf } from "../../test/presenter-support.ts";
+import { EJS, GROUNDED } from "../../test/summary-support.ts";
 import { finding, fixedIn, registry, v, way } from "../../test/domain-support.ts";
 import { bsonViaMongodb, ejsTemplateInjection, lodashCommandInjection, MONGODB_RELEASES } from "../../test/domain-fixtures.ts";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
-import { AffectedRange, type Finding } from "./finding.ts";
+import { AffectedRange } from "./finding.ts";
 import { prioritize } from "./prioritize.ts";
 import { Severity } from "./severity.ts";
 import type { ScanReport } from "./scan-report.ts";
 import { checkedLines, InvalidSummary, type SummaryLimits } from "./summary-check.ts";
 import { SUMMARY_LIMITS } from "./summary.ts";
-import { Releases } from "./change.ts";
-
-function report(...findings: Finding[]): ScanReport {
-  return prioritize(findings, 10, [], npmVersionScheme, Releases.none());
-}
-
-// ejs 1.0.0 → 3.1.7, resolving GHSA-phwq-j96m-2c2q, whose CVE alias is CVE-2022-29078.
-const EJS = report(ejsTemplateInjection());
 
 // lodash 4.17.15 → 4.17.21, resolving GHSA-35jh-r3h4-6jhm, whose CVE alias is CVE-2021-23337.
-const LODASH = report(lodashCommandInjection());
-const GROUNDED = "Update [1] from 1.0.0 to 3.1.7 first: it closes GHSA-phwq-j96m-2c2q, a critical issue in runtime code.";
+const LODASH = reportOf([lodashCommandInjection()]);
 
 // A model's line as the page shows it, checked at the default limits, as the server checks it unless it is set
 // otherwise.
@@ -48,7 +41,7 @@ function bsonThroughMongodb(): ScanReport {
 describe("Requirement: The model's plan is grounded", () => {
   test("Scenario: A marker becomes its package name", () => {
     assert.equal(accepted("Update [1] to 4.17.21 first; it closes CVE-2021-23337.", LODASH), "Update lodash to 4.17.21 first; it closes CVE-2021-23337.");
-    const both = report(ejsTemplateInjection(), lodashCommandInjection());
+    const both = reportOf([ejsTemplateInjection(), lodashCommandInjection()]);
     assert.equal(accepted("Update [2] now, then [1]; [2] drops in.", both), "Update lodash now, then ejs; lodash drops in.");
   });
 
@@ -61,20 +54,20 @@ describe("Requirement: The model's plan is grounded", () => {
   });
 
   test("a marker for a scoped package becomes its full name", () => {
-    const scoped = report(finding({ name: "@babel/traverse", version: "7.22.0", id: "GHSA-67hx-6x53-jw92", ranges: [AffectedRange.of({ fixed: v("7.23.2") })] }));
+    const scoped = reportOf([finding({ name: "@babel/traverse", version: "7.22.0", id: "GHSA-67hx-6x53-jw92", ranges: [AffectedRange.of({ fixed: v("7.23.2") })] })]);
     assert.equal(accepted("Update [1] to 7.23.2 first: it closes GHSA-67hx-6x53-jw92.", scoped), "Update @babel/traverse to 7.23.2 first: it closes GHSA-67hx-6x53-jw92.");
   });
 
   test("a refresh changes no one package, so it has no marker: [1] is the first change that names one", () => {
     const minimist = finding({ name: "minimist", version: "1.2.5", severity: Severity.Critical, direct: false, ways: [way("mkdirp@0.5.5 ^0.5.0", "minimist@1.2.5 ^1.2.5")], wanted: ["^1.2.5"], ranges: fixedIn("1.2.6") });
-    const refreshFirst = report(minimist, finding({ name: "marked", version: "0.3.5", ranges: fixedIn("4.0.10") }));
+    const refreshFirst = reportOf([minimist, finding({ name: "marked", version: "0.3.5", ranges: fixedIn("4.0.10") })]);
     assert.deepEqual(refreshFirst.changes.map(({ kind, name }) => [kind, name]), [["refresh", undefined], ["update", "marked"]]);
     assert.equal(accepted("Refresh the lockfile, then plan time for [1].", refreshFirst), "Refresh the lockfile, then plan time for marked.");
     rejected("Then update [2].", refreshFirst);
   });
 
   test("a package name a marker stands for is not checked as a version or an advisory id", () => {
-    const idLike = report(finding({ name: "utf-8-validate", version: "5.0.9", ranges: fixedIn("5.0.10") }));
+    const idLike = reportOf([finding({ name: "utf-8-validate", version: "5.0.9", ranges: fixedIn("5.0.10") })]);
     assert.equal(accepted("Update [1] to 5.0.10 first.", idLike), "Update utf-8-validate to 5.0.10 first.");
   });
 
@@ -156,6 +149,6 @@ describe("Requirement: A model's plan is plain and short", () => {
   test("a line says exploit only when an action is exploited", () => {
     const text = "Attackers exploit this to read files.";
     rejected(text);
-    assert.equal(accepted(text, report(ejsTemplateInjection({ exploited: true }))), text);
+    assert.equal(accepted(text, reportOf([ejsTemplateInjection({ exploited: true })])), text);
   });
 });
