@@ -1,10 +1,8 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { completed, finding, queued, running, scanId } from "../../test/page-fixtures.ts";
-import { FakeScanApi } from "./test-support.ts";
+import { FakeScanApi, openAt } from "./test-support.ts";
 import { BEAT, isFinishing, useFollowed } from "./use-followed.ts";
-
-const openAt = (path: string) => history.replaceState(null, "", path);
 
 beforeEach(() => openAt("/"));
 afterEach(() => {
@@ -43,11 +41,16 @@ describe("useFollowed", () => {
     const { result } = renderHook(() => useFollowed(api));
     const started = queued();
     act(() => result.current.follow(started));
-    act(() => {
-      openAt("/");
-      dispatchEvent(new PopStateEvent("popstate"));
-    });
+    expect(result.current.followed?.id).toBe(started.id);
+    const goneTo = (path: string) =>
+      act(() => {
+        openAt(path);
+        dispatchEvent(new PopStateEvent("popstate"));
+      });
+    goneTo("/");
     expect(result.current.followed).toBeUndefined();
+    goneTo(`/scans/${started.id}`);
+    expect(result.current.followed).toEqual({ id: started.id });
   });
 
   test("a scan watched to the end shows complete for a beat, then the review", () => {

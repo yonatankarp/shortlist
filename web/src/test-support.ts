@@ -9,6 +9,9 @@ export const barParts = (): HTMLElement[] => [...screen.getByRole("img").childre
 // The legend's items as they read.
 export const legend = (): (string | null)[] => [...(document.querySelector(".legend")?.children ?? [])].map((item) => item.textContent);
 
+// Opens the page at an address, as a fresh load does: no new entry in its history.
+export const openAt = (path = "/"): void => history.replaceState(null, "", path);
+
 // A ScanApi that answers each start as told and follows no stream.
 export const startingWith = (start: (url: string) => Promise<ScanView>): ScanApi => ({ start, watch: () => () => {} });
 

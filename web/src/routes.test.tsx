@@ -1,7 +1,6 @@
 import { afterEach, describe, expect, test } from "vitest";
 import { address, goToScan, goToStart, scanIdInUrl } from "./routes.ts";
-
-const openAt = (path: string) => history.replaceState(null, "", path);
+import { openAt } from "./test-support.ts";
 
 afterEach(() => openAt("/"));
 
