@@ -42,9 +42,17 @@ class KeepingCache implements ReleaseCache {
   }
 }
 
-type Options = { timeoutMs?: number; atOnce?: number };
+type Options = { readonly timeoutMs?: number; readonly atOnce?: number };
 
-function registry(routes: Record<string, Route>, options: Options = {}) {
+// A registry with its fake fetch, the logger it writes to and the cache it was given.
+type Harness = {
+  readonly fake: FakeFetch;
+  readonly logger: RecordingLogger;
+  readonly cache: KeepingCache;
+  readonly npm: NpmRegistry;
+};
+
+function registry(routes: Record<string, Route>, options: Options = {}): Harness {
   const fake = new FakeFetch(routes);
   const logger = new RecordingLogger();
   const cache = new KeepingCache();
@@ -103,7 +111,9 @@ describe("Requirement: Versions come from the npm registry", () => {
     const { fake, cache, npm } = registry({ [`${REGISTRY}/mongodb`]: () => (++calls === 1 ? new Response("busy", { status: 503 }) : json(MONGODB)) });
     assert.equal((await npm.releases(["mongodb"])).has("mongodb"), false);
     assert.equal(cache.kept.has("mongodb"), false);
-    assert.equal((await npm.releases(["mongodb"])).has("mongodb"), true);
+    const second = await npm.releases(["mongodb"]);
+    assert.equal(second.has("mongodb"), true);
+    assert.deepEqual(cache.kept.get("mongodb"), second.listed("mongodb"), "the answer that came is remembered");
     assert.equal(fake.sent.length, 2);
   });
 
