@@ -33,7 +33,7 @@ describe("Requirement: Fix first actions become changes", () => {
     assert.deepEqual(registryNames([actionFor(minimist)], npmVersionScheme), []);
   });
 
-  test("Scenario: No fix", () => {
+  test("a package with no fix is its own change, with no fix yet", () => {
     const changes = changesOf([finding({ name: "swig", version: "1.4.2", ranges: [AffectedRange.of({})] })]);
     assert.deepEqual(changes.map(line), ["package swig 1.4.2 → -: swig"]);
     assert.equal(changes[0]?.difficulty, Difficulty.NoFix);
@@ -92,7 +92,7 @@ describe("Requirement: An indirect action climbs its ways", () => {
     assert.deepEqual(changesOf([swig, uglify], releases).map(line), ["package swig 1.4.2 → -: swig, uglify-js"]);
   });
 
-  test("Scenario: Registry unavailable", () => {
+  test("with no answer from the registry, the package is its own change", () => {
     const changes = changesOf([BSON]);
     assert.deepEqual(changes.map(line), ["package bson 1.0.9 → 1.1.4: bson"]);
     assert.deepEqual(changes[0]?.items[0]?.paths, [["mongodb", "mongodb-core", "bson"]]);

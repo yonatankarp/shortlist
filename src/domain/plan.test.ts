@@ -37,6 +37,7 @@ const names = (changes: readonly Change[]) => changes.map(({ name, items }) => n
 function shown(line: AnyPlanLine) {
   switch (line.kind) {
     case PlanLineKind.Today:
+      return { ...line, changes: names(line.changes), first: line.first && names([line.first])[0] };
     case PlanLineKind.NeedsWork:
       return { ...line, changes: names(line.changes) };
     case PlanLineKind.Blocked:
@@ -52,9 +53,9 @@ function shown(line: AnyPlanLine) {
 }
 
 describe("Requirement: The plan", () => {
-  test("Scenario: A real app's plan: today, quick wins, needs work, blocked and the risk", () => {
+  test("Scenario: A real app's plan", () => {
     assert.deepEqual(plan(APP, registry(REQUEST_RELEASES)).map(shown), [
-      { kind: "today", changes: ["fsevents"] },
+      { kind: "today", changes: ["fsevents"], first: undefined },
       { kind: "quick wins", refreshed: 2, dropIns: 1 },
       { kind: "needs work", changes: ["marked", "mongodb"] },
       { kind: "blocked", noFix: ["swig"], overrides: ["tough-cookie"] },
@@ -62,15 +63,15 @@ describe("Requirement: The plan", () => {
     ]);
   });
 
-  test("Scenario: Exploited today", () => {
+  test("an exploited package is today's change, not the first one", () => {
     const qs = finding({ name: "qs", version: "6.5.2", severity: Severity.Low, exploited: true, ranges: fixedIn("6.5.3") });
-    assert.deepEqual(shown(plan([qs, finding({ name: "lodash", ranges: fixedIn("99.0.0") })])[0]!), { kind: "today", changes: ["qs"] });
+    assert.deepEqual(shown(plan([qs, finding({ name: "lodash", ranges: fixedIn("99.0.0") })])[0]!), { kind: "today", changes: ["qs"], first: undefined });
   });
 
   test("with nothing malicious or exploited, today is the first change, and quick wins leave it out", () => {
     const lines = plan([refreshable("minimist", { severity: Severity.Critical }), refreshable("ini"), finding({ name: "marked", version: "0.3.5", ranges: fixedIn("4.0.10") })]);
     assert.deepEqual(lines.map(shown), [
-      { kind: "today", changes: ["minimist"] },
+      { kind: "today", changes: ["minimist"], first: "minimist" },
       { kind: "needs work", changes: ["marked"] },
     ]);
   });
@@ -85,7 +86,7 @@ describe("Requirement: The plan", () => {
   });
 
   test("a malicious package with no clean version is today's, and no risk line without a known weakness", () => {
-    assert.deepEqual(plan([flatmapStreamViaEventStream()]).map(shown), [{ kind: "today", changes: ["flatmap-stream"] }]);
+    assert.deepEqual(plan([flatmapStreamViaEventStream()]).map(shown), [{ kind: "today", changes: ["flatmap-stream"], first: undefined }]);
   });
 });
 
