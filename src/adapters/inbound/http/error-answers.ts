@@ -2,7 +2,13 @@ import type { FastifyError, FastifyInstance } from "fastify";
 import type { Logger } from "../../../application/ports.ts";
 import { ScanNotFound } from "../../../application/scan-service.ts";
 import { InvalidRepoRef, type RepoAddressScheme } from "../../../domain/repo-ref.ts";
-import { type ErrorBody, errorBody, MAX_URL_LENGTH, Status } from "./shared.ts";
+import { Status } from "./http-protocol.ts";
+import { MAX_URL_LENGTH } from "./scan-request.ts";
+
+// Every error answer's body.
+export type ErrorBody = { readonly message: string };
+
+export const errorBody = (message: string): ErrorBody => Object.freeze({ message });
 
 const Message = {
   // The example is the address scheme's, so the answer asks for an address in the form it reads.
