@@ -2,8 +2,6 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { chatCompletionsConfig } from "./chat-completions-config.ts";
 
-const BASE_URL = "https://models.example.com/v1";
-
 describe("chatCompletionsConfig", () => {
   test("no LLM_MODEL means no model", () => {
     assert.equal(chatCompletionsConfig({}), undefined);
@@ -15,7 +13,7 @@ describe("chatCompletionsConfig", () => {
   });
 
   test("a trailing slash is dropped, and an empty key is no key", () => {
-    assert.deepEqual(chatCompletionsConfig({ LLM_MODEL: "test-model", LLM_BASE_URL: `${BASE_URL}/`, LLM_API_KEY: "" }), { baseUrl: BASE_URL, model: "test-model", apiKey: undefined });
+    assert.deepEqual(chatCompletionsConfig({ LLM_MODEL: "test-model", LLM_BASE_URL: "https://models.example.com/v1/", LLM_API_KEY: "" }), { baseUrl: "https://models.example.com/v1", model: "test-model", apiKey: undefined });
   });
 
   test("a key is refused over plain HTTP to another machine", () => {

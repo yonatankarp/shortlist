@@ -1,26 +1,16 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { finding, v, way } from "../../../../test/domain-support.ts";
-import { Releases } from "../../../domain/change.ts";
+import { ejsTemplateInjection } from "../../../../test/domain-fixtures.ts";
+import { reportOf } from "../../../../test/presenter-support.ts";
+import { REFRESH_FIRST } from "../../../../test/summary-support.ts";
+import { finding, fixedIn } from "../../../../test/domain-support.ts";
 import { AffectedRange } from "../../../domain/finding.ts";
-import { prioritize } from "../../../domain/prioritize.ts";
 import type { ScanReport } from "../../../domain/scan-report.ts";
 import { Severity } from "../../../domain/severity.ts";
-import { npmVersionScheme } from "../npm/version-scheme.ts";
 import { planFactsOf } from "./plan-facts.ts";
 
 // ejs 1.0.0 → 3.1.10, with one advisory whose summary is given.
-function ejs(summary = "Template injection in ejs"): ScanReport {
-  const ejsFinding = finding({
-    name: "ejs",
-    id: "GHSA-phwq-j96m-2c2q",
-    cveAliases: ["CVE-2022-29078"],
-    summary,
-    severity: Severity.Critical,
-    ranges: [AffectedRange.of({ fixed: v("3.1.10") })],
-  });
-  return prioritize([ejsFinding], 10, [], npmVersionScheme, Releases.none());
-}
+const ejs = (summary = "Template injection in ejs"): ScanReport => reportOf([ejsTemplateInjection({ summary, ranges: fixedIn("3.1.10") })]);
 
 // A sent change and line, as far as the tests read them.
 type SentChange = { readonly change: string; readonly marker?: string };
@@ -55,9 +45,7 @@ describe("Requirement: A model may reword the plan", () => {
   });
 
   test("a change is sent with its marker and no package name, and a refresh, which changes no one package, with none", () => {
-    const refreshable = finding({ name: "minimist", version: "1.2.5", severity: Severity.Critical, direct: false, ways: [way("mkdirp@0.5.5 ^0.5.0", "minimist@1.2.5 ^1.2.5")], wanted: ["^1.2.5"], ranges: [AffectedRange.of({ fixed: v("1.2.6") })] });
-    const marked = finding({ name: "marked", version: "0.3.5", ranges: [AffectedRange.of({ fixed: v("4.0.10") })] });
-    const plan = facts(prioritize([refreshable, marked], 10, [], npmVersionScheme, Releases.none())).plan;
+    const plan = facts(REFRESH_FIRST).plan;
     const changes = plan.flatMap((line: SentLine) => line.changes ?? []);
     assert.deepEqual(
       changes.map(({ change, marker }: SentChange) => ({ change, marker })),
@@ -71,12 +59,12 @@ describe("Requirement: A model may reword the plan", () => {
 
   test("a line of counts is sent as it is, and a blocked line sends its changes", () => {
     const noFix = finding({ name: "nofix", version: "1.0.0", severity: Severity.Critical, ranges: [AffectedRange.of({})] });
-    const plan = facts(prioritize([noFix], 10, [], npmVersionScheme, Releases.none())).plan;
+    const plan = facts(reportOf([noFix])).plan;
     const blocked = plan.find((line: SentLine) => line.kind === "blocked");
     assert.deepEqual(Object.keys(blocked), ["kind", "noFix", "overrides"]);
     assert.equal(blocked.noFix[0].difficulty, "no fix yet");
     assert.deepEqual(blocked.overrides, []);
-    const clean = facts(prioritize([], 4, [], npmVersionScheme, Releases.none())).plan;
+    const clean = facts(reportOf([], 4)).plan;
     assert.equal(JSON.stringify(clean), '[{"kind":"clean","packages":4}]', "the facts keep their order");
   });
 
