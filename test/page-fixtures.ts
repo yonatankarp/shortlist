@@ -9,8 +9,13 @@ import { UnexpectedFailure } from "../src/domain/failure.ts";
 import { RepoRef } from "../src/domain/repo-ref.ts";
 import { type QueuedScan, type RunningScan, Scan, STEPS } from "../src/domain/scan.ts";
 import { ScanId } from "../src/domain/scan-id.ts";
+import { Severity } from "../src/domain/severity.ts";
 import type { Skipped } from "../src/domain/skipped.ts";
 import { Summary, SUMMARY_LIMITS } from "../src/domain/summary.ts";
+import { finding, fixedIn, malicious } from "./domain-support.ts";
+
+export { AffectedRange, type Finding } from "../src/domain/finding.ts";
+export { finding, type FindingSpec, fixedIn, malicious, registry, way } from "./domain-support.ts";
 
 // How many packages every completed scan checked, as its clean headline counts them.
 export const PACKAGES_CHECKED = 120;
@@ -63,6 +68,12 @@ export function completed(
   const summary = modelLines === undefined ? Summary.plan() : Summary.of(report, modelLines, SUMMARY_LIMITS);
   return presentScan(startedAt(STEPS.length - 1, options).complete(report, summary));
 }
+
+// An urgent finding: critical, in a direct runtime dependency, fixed in 1.0.1.
+export const critical = (name: string): Finding => finding({ name, severity: Severity.Critical, ranges: fixedIn("1.0.1") });
+
+// A malicious package as OSV.dev lists one, its advisory named by `id`.
+export const maliciousPackage = (name: string, id = `MAL-${name}`): Finding => malicious({ name, version: "5.6.1", id, summary: `Malicious code in ${name}` });
 
 // The report of a completed scan, for a test of one part of the review.
 export function reviewed(findings: readonly Finding[], options: CompletedOptions = {}): ReportView {
