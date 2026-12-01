@@ -20,7 +20,8 @@ import { ScanService } from "../src/application/scan-service.ts";
 import { MAX_REGISTRY_NAMES } from "../src/domain/prioritize.ts";
 import { SUMMARY_LIMITS } from "../src/domain/summary.ts";
 import { RecordingLogger } from "./application-support.ts";
-import { FakeFetch, json, type Route, statesOf } from "./http-support.ts";
+import { FakeFetch, json, type Route } from "./http-support.ts";
+import { statesOf } from "./server-support.ts";
 
 const LOCKFILE = {
   lockfileVersion: 3,
