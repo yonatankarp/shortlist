@@ -19,7 +19,7 @@ const SHORT_REASON: Readonly<Record<Reason, string>> = Object.freeze({
 });
 
 // A scan cannot see what already ran, so every malicious action says this.
-export const WARNING =
+const WARNING =
   "Its install scripts may already have run on developer machines and in CI. Treat those as compromised and rotate their secrets.";
 
 // Marks an advisory the change's target does not fix.
@@ -89,7 +89,8 @@ export const parentsOf = ({ items }: Change): string => {
     paths.length > 0 ? paths.map(([first]) => first ?? action.name) : [action.name],
   );
   const names = [...new Set(firsts)];
-  return names.length < 2 ? (names[0] ?? "") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
+  const [others, last] = [names.slice(0, -1), names.at(-1) ?? ""];
+  return others.length > 0 ? `${others.join(", ")} and ${last}` : last;
 };
 
 // What the page says about each kind of change: its title, unless it removes a malicious package; its npm
@@ -137,6 +138,9 @@ const CHANGE_WORDS: Readonly<Record<ChangeKind, ChangeWords>> = Object.freeze({
     word: "update",
   }),
 });
+
+// The warning on a change that removes a malicious package; none on any other.
+export const warningOf = (change: Change): string | undefined => (malicious(change) ? WARNING : undefined);
 
 export function changeTitle(change: AnyChange): string {
   const bad = malicious(change);
