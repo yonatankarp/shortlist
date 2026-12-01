@@ -1,34 +1,17 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { FakeFetch, json, noAnswer, type Route, type SentRequest } from "../../../../test/http-support.ts";
-import { finding, v } from "../../../../test/domain-support.ts";
-import { AffectedRange } from "../../../domain/finding.ts";
-import { prioritize } from "../../../domain/prioritize.ts";
+import { EJS } from "../../../../test/summary-support.ts";
 import type { ScanReport } from "../../../domain/scan-report.ts";
-import { Severity } from "../../../domain/severity.ts";
 import { SUMMARY_LIMITS } from "../../../domain/summary.ts";
 import type { SummaryLimits } from "../../../domain/summary-check.ts";
-import { npmVersionScheme } from "../npm/version-scheme.ts";
 import { ChatCompletionsSummarizer } from "./chat-completions.ts";
 import { planFactsOf } from "./plan-facts.ts";
 import { filledPrompt, readSummaryPrompt } from "./summary-prompt.ts";
-import { Releases } from "../../../domain/change.ts";
 
 const BASE_URL = "https://models.example.com/v1";
 const ENDPOINT = `${BASE_URL}/chat/completions`;
 
-// ejs 1.0.0 → 3.1.10, with one advisory whose summary is given.
-function ejs(summary = "Template injection in ejs"): ScanReport {
-  const ejsFinding = finding({
-    name: "ejs",
-    id: "GHSA-phwq-j96m-2c2q",
-    cveAliases: ["CVE-2022-29078"],
-    summary,
-    severity: Severity.Critical,
-    ranges: [AffectedRange.of({ fixed: v("3.1.10") })],
-  });
-  return prioritize([ejsFinding], 10, [], npmVersionScheme, Releases.none());
-}
 
 const answer = (content: string) => json({ choices: [{ index: 0, message: { role: "assistant", content }, finish_reason: "stop" }] });
 const LINES = ["Today: update [1], which lets an attacker run code on your server.", "It crosses a major version."];
@@ -74,7 +57,7 @@ const facts = (request: SentRequest) => JSON.parse((request.body as Body).messag
 describe("ChatCompletionsSummarizer", () => {
   test("asks the chat completions API for the plan's lines as strict JSON, with the key as a bearer token", async () => {
     assert.ok(Object.isFrozen(summarizer(() => answer("{}")).client), "the summarizer cannot be changed");
-    const request = await sent(ejs(), { apiKey: "sk-secret" });
+    const request = await sent(EJS, { apiKey: "sk-secret" });
     assert.equal(request.url, ENDPOINT);
     assert.equal(request.method, "POST");
     assert.equal(request.headers.get("authorization"), "Bearer sk-secret");
@@ -89,19 +72,19 @@ describe("ChatCompletionsSummarizer", () => {
   });
 
   test("the user message is the report's plan facts, as JSON", async () => {
-    const report = ejs();
+    const report = EJS;
     assert.deepEqual(facts(await sent(report)), JSON.parse(JSON.stringify(planFactsOf(report))));
   });
 
   test("sends no authorization header without a key", async () => {
-    assert.equal((await sent(ejs())).headers.get("authorization"), null);
+    assert.equal((await sent(EJS)).headers.get("authorization"), null);
   });
 });
 
 describe("Requirement: A model's plan is plain and short", () => {
   test("the answer's lines are read and trimmed", async () => {
     const { client } = summarizer(() => answer(JSON.stringify({ lines: LINES.map((line) => ` ${line} `) })));
-    assert.deepEqual(await client.summarize(ejs()), LINES);
+    assert.deepEqual(await client.summarize(EJS), LINES);
   });
 
   test("an answer that is not the JSON asked for is refused, and no error repeats what the server sent", async () => {
@@ -115,7 +98,7 @@ describe("Requirement: A model's plan is plain and short", () => {
     ];
     for (const route of routes) {
       const { client } = summarizer(route, { timeoutMs: 10 });
-      const error = await client.summarize(ejs()).then(
+      const error = await client.summarize(EJS).then(
         () => undefined,
         (caught: unknown) => caught,
       );
@@ -127,7 +110,7 @@ describe("Requirement: A model's plan is plain and short", () => {
   test("each way an answer fails has its own words", async () => {
     const reasonOf = async (route: Route) => {
       const { client } = summarizer(route, { timeoutMs: 10 });
-      return client.summarize(ejs()).then(() => "", (caught: unknown) => (caught instanceof Error ? caught.message : ""));
+      return client.summarize(EJS).then(() => "", (caught: unknown) => (caught instanceof Error ? caught.message : ""));
     };
     assert.equal(await reasonOf(() => new Response("no", { status: 400 })), "The model server answered HTTP 400.");
     assert.equal(await reasonOf(noAnswer), "The model server did not answer in time.");
@@ -141,12 +124,12 @@ describe("the summary prompt", () => {
   const OWN_PROMPT = "Write lines of at most {maxLineLength} characters and {maxSentences} sentence(s); {maxSentences} is the cap.";
 
   test("the prompt the server reads at startup is sent with every placeholder filled by the summary's limits", async () => {
-    const rules = ((await sent(ejs())).body as Body).messages[0]?.content ?? "";
+    const rules = ((await sent(EJS)).body as Body).messages[0]?.content ?? "";
     assert.equal(rules, filledPrompt(readSummaryPrompt(), SUMMARY_LIMITS));
   });
 
   test("the summarizer sends the prompt it is given, with each placeholder replaced by its limit", async () => {
-    const request = await sent(ejs(), { prompt: OWN_PROMPT, limits: { maxLineLength: 120, maxSentences: 1 } });
+    const request = await sent(EJS, { prompt: OWN_PROMPT, limits: { maxLineLength: 120, maxSentences: 1 } });
     assert.equal((request.body as Body).messages[0]?.content, "Write lines of at most 120 characters and 1 sentence(s); 1 is the cap.");
   });
 
