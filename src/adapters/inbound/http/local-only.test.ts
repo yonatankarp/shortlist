@@ -10,11 +10,11 @@ import { scanRoutes } from "./scan-routes.ts";
 import { LISTEN_HOST } from "./server.ts";
 
 // The host guard in front of the scan API, with the error answers that word what the API answers.
-function guarded(): App {
+function guarded(listenHost: string = LISTEN_HOST): App {
   const { service, logger } = setup();
   const app = Fastify();
   errorAnswers(app, logger, gitHubAddressScheme);
-  localOnly(app, LISTEN_HOST);
+  localOnly(app, listenHost);
   scanRoutes(app, service, gitHubAddressScheme);
   return app;
 }
@@ -32,5 +32,12 @@ describe("Requirement: Only this machine's own host names are answered", () => {
       assert.equal(status, 403, host);
       assert.deepEqual(Object.keys(body), ["message"]);
     }
+  });
+
+  test("the host the guard is given is the one it answers, and the one its refusal names", async () => {
+    const otherHost = "127.0.0.2";
+    assert.deepEqual(await withHost(guarded(otherHost), `${otherHost}:{port}`), { status: 404, body: { message: "No scan has this id." } });
+    const refused = { status: 403, body: { message: "This server answers only requests addressed to 127.0.0.2 or localhost." } };
+    assert.deepEqual(await withHost(guarded(otherHost), "127.0.0.1:{port}"), refused);
   });
 });
