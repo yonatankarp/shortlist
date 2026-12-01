@@ -1,22 +1,9 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import Fastify from "fastify";
-import { FakeScanRepository, NO_SCAN_HAS_THIS_ID, type Setup, setup } from "../../../../test/application-support.ts";
+import { FakeScanRepository, NO_SCAN_HAS_THIS_ID } from "../../../../test/application-support.ts";
 import { EXAMPLE_ADDRESSES } from "../../../../test/domain-support.ts";
-import { type Api, read, start } from "../../../../test/server-support.ts";
-import type { RepoAddressScheme } from "../../../domain/repo-ref.ts";
-import { gitHubAddressScheme } from "../github-address.ts";
-import { errorAnswers, errorBody } from "./error-answers.ts";
-import { scanRoutes } from "./scan-routes.ts";
-
-// The error answers, over the scan API's routes, which raise the errors they answer.
-function api(given: Setup = {}, addresses: RepoAddressScheme = gitHubAddressScheme): Api {
-  const wired = setup(given);
-  const app = Fastify();
-  errorAnswers(app, wired.logger, addresses);
-  scanRoutes(app, wired.service, addresses);
-  return { ...wired, app };
-}
+import { read, scanApi as api, start } from "../../../../test/server-support.ts";
+import { errorBody } from "./error-answers.ts";
 
 // A repository that cannot save, as a full disk would make it.
 class BrokenScans extends FakeScanRepository {
