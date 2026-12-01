@@ -3,7 +3,8 @@ import type { ScanService } from "../../../application/scan-service.ts";
 import type { RepoAddressScheme } from "../../../domain/repo-ref.ts";
 import type { AnyScan } from "../../../domain/scan.ts";
 import { presentScan } from "./present.ts";
-import { NO_CACHE, type ScanRequest, Status } from "./shared.ts";
+import { NO_CACHE, Status } from "./http-protocol.ts";
+import type { ScanRequest } from "./scan-request.ts";
 
 // A server-sent event: a data line, then the blank line that ends it.
 const EVENT_STREAM = "text/event-stream";

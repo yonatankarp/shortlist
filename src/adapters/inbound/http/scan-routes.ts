@@ -2,23 +2,14 @@ import type { FastifyInstance } from "fastify";
 import { type ScanService, StartOutcome } from "../../../application/scan-service.ts";
 import type { RepoAddressScheme } from "../../../domain/repo-ref.ts";
 import { presentScan } from "./present.ts";
-import { MAX_URL_LENGTH, type ScanRequest, Status } from "./shared.ts";
-
-const CREATE_BODY = {
-  type: "object",
-  required: ["url"],
-  properties: { url: { type: "string", maxLength: MAX_URL_LENGTH } },
-  additionalProperties: false,
-} as const;
+import { Status } from "./http-protocol.ts";
+import { CREATE_BODY, type ScanRequest, type StartRequest } from "./scan-request.ts";
 
 // A new scan is accepted to run later; a reused one is already under way.
 const START_STATUS: Readonly<Record<StartOutcome, number>> = Object.freeze({
   [StartOutcome.Created]: Status.Accepted,
   [StartOutcome.Reused]: Status.Ok,
 });
-
-type StartBody = { readonly url: string };
-type StartRequest = { Body: StartBody };
 
 // The scan API: start a scan, and get one by its id.
 export function scanRoutes(app: FastifyInstance, service: ScanService, addresses: RepoAddressScheme): void {
