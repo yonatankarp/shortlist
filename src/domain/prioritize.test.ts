@@ -1,11 +1,12 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
-import { actionFor, distinctAdvisories, finding, fixedIn, line, malicious, registry, v, way } from "../../test/domain-support.ts";
+import { actionFor, distinctAdvisories, finding, fixedIn, line, malicious, registry, v } from "../../test/domain-support.ts";
 import {
   bsonViaMongodb,
   ejsTemplateInjection,
   lodashCommandInjection,
+  qsViaExpress,
   REQUEST_RELEASES,
   toughCookieViaRequest,
 } from "../../test/domain-fixtures.ts";
@@ -390,7 +391,6 @@ describe("Requirement: The verdict level", () => {
 
 describe("Requirement: Registry lookups are bounded", () => {
   test("prioritize reviews under the default cap", () => {
-    const qs = finding({ name: "qs", version: "6.5.2", severity: Severity.Moderate, direct: false, ways: [way("express@4.0.0 ^4.0.0", "qs@6.5.2 6.5.2")], wanted: ["6.5.2"], ranges: fixedIn("6.5.3") });
-    assert.equal(prioritize([qs], 1, [], npmVersionScheme, Releases.none()).maxRegistryNames, MAX_REGISTRY_NAMES);
+    assert.equal(prioritize([qsViaExpress()], 1, [], npmVersionScheme, Releases.none()).maxRegistryNames, MAX_REGISTRY_NAMES);
   });
 });
