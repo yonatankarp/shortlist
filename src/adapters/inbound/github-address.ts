@@ -1,12 +1,16 @@
-import { InvalidRepoRef, RepoRef } from "../../domain/repo-ref.ts";
+import { InvalidRepoRef, type RepoAddressScheme, RepoRef } from "../../domain/repo-ref.ts";
 
 const HOST = "github.com";
 const EXAMPLE = "https://github.com/expressjs/express";
 const WEB_PROTOCOLS: readonly string[] = Object.freeze(["https:", "http:"]);
 const NOT_A_WEB_ADDRESS = `This is not a web address. Paste the repository's URL, for example ${EXAMPLE}.`;
 
-// The address parseRepoUrl reads back as the same repository.
-export const repoUrl = ({ owner, name }: RepoRef): string => `${HOST}/${owner}/${name}`;
+// github.com's repository addresses: a pasted URL is read into a RepoRef, and a RepoRef is written back as
+// github.com/<owner>/<name>.
+export const gitHubAddressScheme: RepoAddressScheme = Object.freeze<RepoAddressScheme>({
+  parse,
+  addressOf: ({ owner, name }) => `${HOST}/${owner}/${name}`,
+});
 
 // Without a scheme, a reference whose first part is a host name (it has a dot) is read as https.
 function urlOf(text: string): URL | null {
@@ -32,7 +36,7 @@ const URL_RULES: readonly UrlRule[] = Object.freeze([
 // Turns a URL a customer pasted into a RepoRef. URL syntax is a transport detail, so it is parsed here with
 // the standard URL class; RepoRef.of then checks that owner and name are safe in a path. Credentials are
 // rejected before any part of the URL could appear in a message, and no message quotes the URL.
-export function parseRepoUrl(input: string): RepoRef {
+function parse(input: string): RepoRef {
   const url = urlOf(input.trim());
   if (!url) throw new InvalidRepoRef(NOT_A_WEB_ADDRESS);
   const broken = URL_RULES.find(({ breaks }) => breaks(url));
