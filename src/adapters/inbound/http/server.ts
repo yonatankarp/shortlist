@@ -12,11 +12,13 @@ export const DEFAULT_PORT = 3000;
 // The API has no authentication, so it listens on this machine only.
 export const LISTEN_HOST = "127.0.0.1";
 
-const BODY_LIMIT = 4 * 1024; // a URL of at most 2,048 characters, as JSON
 const MAX_URL_LENGTH = 2048; // longer than any repository URL, and what browsers and servers commonly accept
+const BODY_LIMIT = 4 * 1024; // a URL of at most MAX_URL_LENGTH characters, as JSON
 
 const Message = {
-  UrlRequired: 'A repository URL is required, at most 2,048 characters: send {"url": "https://github.com/owner/name"}.',
+  UrlRequired:
+    `A repository URL is required, at most ${MAX_URL_LENGTH.toLocaleString("en-US")} characters: ` +
+    'send {"url": "https://github.com/owner/name"}.',
   NotFound: "Not found.",
   Unreadable: "The request could not be read.",
   TooLarge: "The request body is too large.",
