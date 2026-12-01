@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
-import { actionFor, finding, fixedIn, line, registry, way } from "../../test/domain-support.ts";
+import { actionFor, changesOf, finding, fixedIn, line, registry, way } from "../../test/domain-support.ts";
 import {
   bsonViaMongodb,
   flatmapStreamViaEventStream,
@@ -15,10 +15,6 @@ import { Difficulty, Group, Urgency, Releases } from "./change.ts";
 import { planChanges } from "./plan-changes.ts";
 import { Severity } from "./severity.ts";
 
-// The changes for findings given in rank order, one action each. Which list a finding is on, and the rank order itself,
-// are the ranking's rules: prioritize.test.ts checks them.
-const changesOf = (findings: Finding[], releases: Releases = Releases.none()) =>
-  planChanges(findings.map(actionFor), Urgency.FixFirst, releases, npmVersionScheme);
 const waitingOf = (findings: Finding[], releases: Releases = Releases.none()) =>
   planChanges(findings.map(actionFor), Urgency.CanWait, releases, npmVersionScheme);
 
