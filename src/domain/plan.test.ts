@@ -5,7 +5,18 @@ import { finding, fixedIn, registry, v } from "../../test/domain-support.ts";
 import { flatmapStreamViaEventStream, REQUEST_RELEASES, toughCookieViaRequest } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
 import { type Change, Releases } from "./change.ts";
-import { type AnyPlanLine, PlanLineKind, planOf } from "./plan.ts";
+import {
+  type AnyPlanLine,
+  type BlockedLine,
+  type CleanLine,
+  type NeedsWorkLine,
+  PlanLineKind,
+  planOf,
+  type QuickWinsLine,
+  type RiskLine,
+  type TodayLine,
+  type WaitingLine,
+} from "./plan.ts";
 import { prioritize } from "./prioritize.ts";
 import { Severity } from "./severity.ts";
 import { unreachable } from "./unreachable.ts";
@@ -31,12 +42,22 @@ const APP: Finding[] = [
 ];
 
 const plan = (findings: readonly Finding[], releases: Releases = Releases.none()) => planOf(prioritize(findings, 120, [], npmVersionScheme, releases));
-const names = (changes: readonly Change[]) => changes.map(({ name, items }) => name ?? items[0]?.action.name);
+// Changes by the package each names.
+type Names = readonly (string | undefined)[];
+
+const names = (changes: readonly Change[]): Names => changes.map(({ name, items }) => name ?? items[0]?.action.name);
+
+// A plan line as plain data, each change by its name.
+type ShownToday = Omit<TodayLine, "changes" | "first"> & { readonly changes: Names; readonly first: string | undefined };
+type ShownNeedsWork = Omit<NeedsWorkLine, "changes"> & { readonly changes: Names };
+type ShownBlocked = Omit<BlockedLine, "noFix" | "overrides"> & { readonly noFix: Names; readonly overrides: Names };
+type ShownLine = ShownToday | ShownNeedsWork | ShownBlocked | CleanLine | WaitingLine | QuickWinsLine | RiskLine;
 
 // A line as plain data with its changes as names, so a test reads what the line is about.
-function shown(line: AnyPlanLine) {
+function shown(line: AnyPlanLine): ShownLine {
   switch (line.kind) {
     case PlanLineKind.Today:
+      return { ...line, changes: names(line.changes), first: line.first && names([line.first])[0] };
     case PlanLineKind.NeedsWork:
       return { ...line, changes: names(line.changes) };
     case PlanLineKind.Blocked:
@@ -52,9 +73,9 @@ function shown(line: AnyPlanLine) {
 }
 
 describe("Requirement: The plan", () => {
-  test("Scenario: A real app's plan: today, quick wins, needs work, blocked and the risk", () => {
+  test("Scenario: A real app's plan", () => {
     assert.deepEqual(plan(APP, registry(REQUEST_RELEASES)).map(shown), [
-      { kind: "today", changes: ["fsevents"] },
+      { kind: "today", changes: ["fsevents"], first: undefined },
       { kind: "quick wins", refreshed: 2, dropIns: 1 },
       { kind: "needs work", changes: ["marked", "mongodb"] },
       { kind: "blocked", noFix: ["swig"], overrides: ["tough-cookie"] },
@@ -62,15 +83,15 @@ describe("Requirement: The plan", () => {
     ]);
   });
 
-  test("Scenario: Exploited today", () => {
+  test("an exploited package is today's change, not the first one", () => {
     const qs = finding({ name: "qs", version: "6.5.2", severity: Severity.Low, exploited: true, ranges: fixedIn("6.5.3") });
-    assert.deepEqual(shown(plan([qs, finding({ name: "lodash", ranges: fixedIn("99.0.0") })])[0]!), { kind: "today", changes: ["qs"] });
+    assert.deepEqual(shown(plan([qs, finding({ name: "lodash", ranges: fixedIn("99.0.0") })])[0]!), { kind: "today", changes: ["qs"], first: undefined });
   });
 
   test("with nothing malicious or exploited, today is the first change, and quick wins leave it out", () => {
     const lines = plan([refreshable("minimist", { severity: Severity.Critical }), refreshable("ini"), finding({ name: "marked", version: "0.3.5", ranges: fixedIn("4.0.10") })]);
     assert.deepEqual(lines.map(shown), [
-      { kind: "today", changes: ["minimist"] },
+      { kind: "today", changes: ["minimist"], first: "minimist" },
       { kind: "needs work", changes: ["marked"] },
     ]);
   });
@@ -85,7 +106,7 @@ describe("Requirement: The plan", () => {
   });
 
   test("a malicious package with no clean version is today's, and no risk line without a known weakness", () => {
-    assert.deepEqual(plan([flatmapStreamViaEventStream()]).map(shown), [{ kind: "today", changes: ["flatmap-stream"] }]);
+    assert.deepEqual(plan([flatmapStreamViaEventStream()]).map(shown), [{ kind: "today", changes: ["flatmap-stream"], first: undefined }]);
   });
 });
 

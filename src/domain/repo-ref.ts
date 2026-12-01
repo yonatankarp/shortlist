@@ -9,7 +9,7 @@ function isSafeSegment(segment: string): boolean {
   return SAFE_SEGMENT.test(segment) && segment !== "." && segment !== "..";
 }
 
-// A repository on github.com.
+// A repository, by its owner and name.
 export class RepoRef {
   readonly owner: string;
   readonly name: string;
@@ -33,4 +33,15 @@ export class RepoRef {
   equals(other: RepoRef): boolean {
     return this.owner.toLowerCase() === other.owner.toLowerCase() && this.name.toLowerCase() === other.name.toLowerCase();
   }
+}
+
+// How one host writes a repository's address. Declared here, implemented next to the inbound adapters and passed in,
+// as a VersionScheme is, so the domain knows no host's addresses.
+export interface RepoAddressScheme {
+  // The repository an address a customer pasted names. Throws InvalidRepoRef, with what to fix, for any other text.
+  parse(input: string): RepoRef;
+  // The address parse reads back as the same repository.
+  addressOf(repo: RepoRef): string;
+  // The form of an address, with "owner" and "name" in place, to show a customer what to send.
+  readonly example: string;
 }

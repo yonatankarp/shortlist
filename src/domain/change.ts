@@ -1,5 +1,6 @@
-import { type Hop, packageKey } from "./finding.ts";
-import { type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
+import { type Advisory, type Hop, packageKey } from "./finding.ts";
+import { comparePaths, type Path, pathOf } from "./lockfile.ts";
+import { distinctAdvisoriesOf, type RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
 import { Severity } from "./severity.ts";
 import { InRange, type SemverVersion, type VersionScheme } from "./version-scheme.ts";
 
@@ -73,7 +74,7 @@ const STANDING: Readonly<Record<Difficulty, Standing>> = Object.freeze({
 });
 
 // An action a change fixes, with the paths in it covers; none for a direct package.
-export type ChangeItem = { readonly action: RemediationAction; readonly paths: readonly (readonly string[])[] };
+export type ChangeItem = { readonly action: RemediationAction; readonly paths: readonly Path[] };
 
 // What a change holds before it is judged: what it changes, as a key, the package it changes, if any, and the actions
 // it fixes in rank order.
@@ -183,6 +184,33 @@ export abstract class Change<K extends ChangeKind = ChangeKind> {
     return this.items.reduce((first) => first).action;
   }
 
+  // The release lines it crosses, as its version scheme names them; none for a version it does not have.
+  get fromLine(): string | undefined {
+    return this.from && this.#scheme.line(this.from);
+  }
+
+  get toLine(): string | undefined {
+    return this.to && this.#scheme.line(this.to);
+  }
+
+  // The direct dependencies its paths come in through, each once, in first-seen order; a direct package is its own.
+  get parents(): readonly string[] {
+    const firsts = this.items.flatMap(({ paths, action }) =>
+      paths.length > 0 ? paths.map(([first]) => first ?? action.name) : [action.name],
+    );
+    return Object.freeze([...new Set(firsts)]);
+  }
+
+  // The malicious package it removes, the first in rank order; none when it removes none.
+  get removes(): RemediationAction | undefined {
+    return this.items.find(({ action }) => action.malicious)?.action;
+  }
+
+  // Every advisory of the actions it fixes, each once.
+  get advisories(): readonly Advisory[] {
+    return Object.freeze(distinctAdvisoriesOf(this.items.map(({ action }) => action)));
+  }
+
   // The rules its difficulty is worked out by.
   protected difficultyRules(): readonly DifficultyRule[] {
     return DIFFICULTY_RULES;
@@ -282,7 +310,9 @@ export type AnyChange = RefreshChange | UpdateChange | OverrideChange | PackageC
 // The change fixes the action on every way it comes in, not just some of them.
 export const fullyFixes = ({ action, paths }: ChangeItem): boolean => paths.length >= action.ways.length;
 
-const namesOf = (way: readonly Hop[]): string[] => way.map(({ name }) => name);
+// The paths an item shows, shortest first: those its change covers, or every way in when it covers none.
+export const shownPaths = ({ action, paths }: ChangeItem): readonly Path[] =>
+  Object.freeze((paths.length > 0 ? paths : action.ways.map(pathOf)).toSorted(comparePaths));
 
 // Every range declared for it admits its target, so refreshing package-lock.json fixes it everywhere.
 // shortcut: npm picks the highest version in range, which is taken to be clean when the lowest fixed one is in range.
@@ -294,7 +324,7 @@ const NO_NAMES: readonly string[] = Object.freeze([]);
 // The names whose releases the changes need: those on the ways of indirect actions a refresh does not fix.
 export function registryNames(actions: readonly RemediationAction[], scheme: VersionScheme): string[] {
   const climbing = actions.filter((action) => action.to && !action.direct && !isRefresh(action, scheme));
-  return [...new Set(climbing.flatMap(({ ways }) => ways.flatMap(namesOf)))];
+  return [...new Set(climbing.flatMap(({ ways }) => ways.flatMap(pathOf)))];
 }
 
 // Where a walk up a way ends: see Climber.climb.
@@ -302,7 +332,7 @@ const ClimbKind = { Refresh: "refresh", Update: "update", None: "none", Unknown:
 type ClimbKind = (typeof ClimbKind)[keyof typeof ClimbKind];
 
 // The paths in a change covers, each the names on one way in.
-type Paths = readonly (readonly string[])[];
+type Paths = readonly Path[];
 
 // The action a walk climbed for, its target, the way's path, and every action in the list.
 type ClimbContext = {
@@ -611,13 +641,13 @@ type ShareRule = { readonly applies: (context: ShareContext) => boolean; readonl
 // the target, and a package change for a nested package with no way in.
 const SHARE_RULES: readonly ShareRule[] = Object.freeze([
   { applies: ({ action }: ShareContext) => action.direct, sharesOf: ({ action, to }: ShareContext) => [update(action.name, action.from, to, [])] },
-  { applies: ({ action, scheme }: ShareContext) => isRefresh(action, scheme), sharesOf: ({ action }: ShareContext) => [refresh(action.ways.map(namesOf))] },
+  { applies: ({ action, scheme }: ShareContext) => isRefresh(action, scheme), sharesOf: ({ action }: ShareContext) => [refresh(action.ways.map(pathOf))] },
   { applies: ({ action }: ShareContext) => action.ways.length === 0, sharesOf: ({ action }: ShareContext) => [packageShare(action, [])] },
 ]);
 
 // One share per way in, from the walk up that way.
 const climbedShares = ({ action, to, actions, climber }: ShareContext): Share[] =>
-  action.ways.map((way) => climber.climb(way, to).shareFor({ action, to, paths: [namesOf(way)], actions }));
+  action.ways.map((way) => climber.climb(way, to).shareFor({ action, to, paths: [pathOf(way)], actions }));
 
 // The changes one action needs, in order. One with no target is its own package change.
 function sharesOf(
@@ -627,7 +657,7 @@ function sharesOf(
   scheme: VersionScheme,
 ): Share[] {
   const { to } = action;
-  if (!to) return [packageShare(action, action.ways.map(namesOf))];
+  if (!to) return [packageShare(action, action.ways.map(pathOf))];
   const context: ShareContext = { action, to, actions, climber, scheme };
   return (SHARE_RULES.find(({ applies }) => applies(context))?.sharesOf ?? climbedShares)(context);
 }
