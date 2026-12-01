@@ -15,9 +15,10 @@ const MAX_URL_LENGTH = 2048; // longer than any repository URL, and what browser
 const BODY_LIMIT = 4 * 1024; // a URL of at most MAX_URL_LENGTH characters, as JSON
 
 const Message = {
-  UrlRequired:
+  // The example is the address scheme's, so the answer asks for an address in the form it reads.
+  UrlRequired: (example: string) =>
     `A repository URL is required, at most ${MAX_URL_LENGTH.toLocaleString("en-US")} characters: ` +
-    'send {"url": "https://github.com/owner/name"}.',
+    `send {"url": "${example}"}.`,
   NotFound: "Not found.",
   Unreadable: "The request could not be read.",
   TooLarge: "The request body is too large.",
@@ -98,7 +99,7 @@ type ErrorAnswer = { readonly status: number; readonly body: ErrorBody };
 
 type ErrorRule = {
   readonly matches: (error: FastifyError) => boolean;
-  readonly answerOf: (error: FastifyError) => ErrorAnswer;
+  readonly answerOf: (error: FastifyError, addresses: RepoAddressScheme) => ErrorAnswer;
 };
 
 const answer = (status: number, message: string): ErrorAnswer => Object.freeze({ status, body: errorBody(message) });
@@ -115,7 +116,10 @@ const ERROR_RULES: readonly ErrorRule[] = Object.freeze([
     answerOf: (error) => answer(Status.BadRequest, error.message),
   },
   { matches: (error) => error instanceof ScanNotFound, answerOf: (error) => answer(Status.NotFound, error.message) },
-  { matches: (error) => Boolean(error.validation), answerOf: () => answer(Status.BadRequest, Message.UrlRequired) },
+  {
+    matches: (error) => Boolean(error.validation),
+    answerOf: (_error, { example }) => answer(Status.BadRequest, Message.UrlRequired(example)),
+  },
   {
     matches: isClientError,
     // statusCode is set, as isClientError checked; the default only satisfies the type.
@@ -126,13 +130,13 @@ const ERROR_RULES: readonly ErrorRule[] = Object.freeze([
 
 // Errors go through one handler, so no error message reaches a client unless it is one of ours. An error no rule
 // matches is unexpected: it is logged, and answered with a generic message.
-function handleErrors(app: FastifyInstance, logger: Logger): void {
+function handleErrors(app: FastifyInstance, logger: Logger, addresses: RepoAddressScheme): void {
   const unexpected = (error: FastifyError): ErrorAnswer => {
     logger.error("A request failed unexpectedly.", error);
     return answer(Status.ServerError, Message.Generic);
   };
   app.setErrorHandler((error: FastifyError, _request, reply) => {
-    const { status, body } = ERROR_RULES.find(({ matches }) => matches(error))?.answerOf(error) ?? unexpected(error);
+    const { status, body } = ERROR_RULES.find(({ matches }) => matches(error))?.answerOf(error, addresses) ?? unexpected(error);
     return reply.code(status).send(body);
   });
   app.setNotFoundHandler((_request, reply) => reply.code(Status.NotFound).send(errorBody(Message.NotFound)));
@@ -202,7 +206,7 @@ export function buildServer({ service, logger, addresses, page }: ServerOptions)
     bodyLimit: BODY_LIMIT,
     ajv: { customOptions: { coerceTypes: false, removeAdditional: false } },
   });
-  handleErrors(app, logger);
+  handleErrors(app, logger, addresses);
   refuseOtherHosts(app);
   startScanRoute(app, service, addresses);
   getScanRoute(app, service, addresses);
