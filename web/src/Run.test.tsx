@@ -4,7 +4,7 @@ import type { ScanView } from "../../src/adapters/inbound/http/present.ts";
 import { completed, failed, finding, OSV_DOWN, queued, running } from "../../test/page-fixtures.ts";
 import type { ScanApi } from "./api.ts";
 import { Run, RunKind } from "./Run.tsx";
-import { marks, startingWith, steps } from "./test-support.ts";
+import { FakeScanApi, marks, steps } from "./test-support.ts";
 
 afterEach(cleanup);
 
@@ -12,7 +12,7 @@ const refused = (): Promise<ScanView> => Promise.reject(new Error("Couldn't reac
 
 type Shown = { readonly kind: RunKind; readonly scan: ScanView | undefined; readonly api?: ScanApi; readonly onStarted?: (scan: ScanView) => void };
 
-const show = ({ kind, scan, api = startingWith(refused), onStarted = () => {} }: Shown) => render(<Run kind={kind} scan={scan} api={api} onStarted={onStarted} />);
+const show = ({ kind, scan, api = new FakeScanApi(refused), onStarted = () => {} }: Shown) => render(<Run kind={kind} scan={scan} api={api} onStarted={onStarted} />);
 const title = () => screen.getByRole("heading", { level: 1 }).textContent;
 // The meter's parts, one per step.
 const meter = () => [...(document.querySelector(".meter")?.children ?? [])].map((part) => part.className);
@@ -56,7 +56,7 @@ describe("a finished run", () => {
     expect(screen.queryByRole("button", { name: "Show what to fix first" })).toBeNull();
     cleanup();
     let revealed = 0;
-    render(<Run kind={RunKind.Finished} scan={scan} api={startingWith(refused)} onStarted={() => {}} onReveal={() => revealed++} />);
+    render(<Run kind={RunKind.Finished} scan={scan} api={new FakeScanApi(refused)} onStarted={() => {}} onReveal={() => revealed++} />);
     fireEvent.click(screen.getByRole("button", { name: "Show what to fix first" }));
     expect(revealed).toBe(1);
   });
@@ -83,7 +83,7 @@ describe("a failed run", () => {
     const again = queued();
     const urls: string[] = [];
     const handed: ScanView[] = [];
-    const api = startingWith(async (url) => {
+    const api = new FakeScanApi(async (url) => {
       urls.push(url);
       return again;
     });

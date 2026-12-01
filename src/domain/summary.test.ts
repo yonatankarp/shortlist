@@ -24,7 +24,9 @@ describe("Requirement: The model's plan is grounded", () => {
   test("the plan's own words are not the model's", () => {
     assert.deepEqual({ lines: Summary.plan().lines, byModel: Summary.plan().byModel }, { lines: [], byModel: false });
   });
+});
 
+describe("Requirement: A model's plan is plain and short", () => {
   test("Scenario: One line per line of the plan", () => {
     assert.equal(planOf(EJS).length, 2);
     assert.throws(() => summaryOf(EJS, [GROUNDED]), InvalidSummary);

@@ -12,9 +12,6 @@ export const legend = (): (string | null)[] => [...(document.querySelector(".leg
 // Opens the page at an address, as a fresh load does: no new entry in its history.
 export const openAt = (path = "/"): void => history.replaceState(null, "", path);
 
-// A ScanApi that answers each start as told and follows no stream.
-export const startingWith = (start: (url: string) => Promise<ScanView>): ScanApi => ({ start, watch: () => () => {} });
-
 // Types a repository URL on the start page and presses Scan.
 export function submitUrl(url: string): void {
   fireEvent.change(screen.getByLabelText("GitHub repository URL"), { target: { value: url } });

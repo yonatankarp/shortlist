@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { rangesOf } from "../../../../test/domain-support.ts";
+import { LODASH_RECORD } from "../../../../test/osv-support.ts";
 import { Severity } from "../../../domain/severity.ts";
 import { SkippedKind } from "../../../domain/skipped.ts";
 import { osvAdvisoryIds } from "./advisory-ids.ts";
@@ -16,13 +17,7 @@ const forLodash = (record: OsvRecord) => foundRecordOf(record, "lodash", osvAdvi
 
 describe("Requirement: Advisories come from OSV.dev", () => {
   test("a record is read with its id, CVE aliases, weaknesses, summary, severity and ranges", () => {
-    const record = forLodash({
-      id: "GHSA-35jh-r3h4-6jhm",
-      summary: "Command Injection in lodash",
-      aliases: ["CVE-2021-23337"],
-      affected: [lodashEntry({ ranges: [{ type: "SEMVER", events: [{ introduced: "0" }, { fixed: "4.17.21" }] }] })],
-      database_specific: { severity: "HIGH", cwe_ids: ["CWE-77"] },
-    });
+    const record = forLodash(LODASH_RECORD);
     const [advisory] = record.advisories;
     assert.deepEqual(
       { id: advisory?.id, cveAliases: advisory?.cveAliases, cweIds: advisory?.cweIds, summary: advisory?.summary, severity: advisory?.severity, malicious: advisory?.malicious },

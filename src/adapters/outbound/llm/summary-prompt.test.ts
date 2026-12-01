@@ -1,10 +1,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { OWN_LIMITS, OWN_PROMPT, OWN_PROMPT_FILLED, PROMPT_WITHOUT_SENTENCES, WITHOUT_SENTENCES_REFUSED } from "../../../../test/prompt-support.ts";
 import { SUMMARY_LIMITS } from "../../../domain/summary.ts";
 import { filledPrompt, readSummaryPrompt } from "./summary-prompt.ts";
-
-// A prompt of a test's own: each limit named once, and one named twice.
-const OWN_PROMPT = "Write lines of at most {maxLineLength} characters and {maxSentences} sentence(s); {maxSentences} is the cap.";
 
 describe("the summary prompt", () => {
   test("the prompt file beside the adapter is filled at every placeholder by the summary's limits", () => {
@@ -21,7 +19,7 @@ describe("the summary prompt", () => {
   });
 
   test("each placeholder is replaced by its limit, every time it is named", () => {
-    assert.equal(filledPrompt(OWN_PROMPT, { maxLineLength: 120, maxSentences: 1 }), "Write lines of at most 120 characters and 1 sentence(s); 1 is the cap.");
+    assert.equal(filledPrompt(OWN_PROMPT, OWN_LIMITS), OWN_PROMPT_FILLED);
   });
 
   test("a placeholder no limit fills is refused", () => {
@@ -31,8 +29,6 @@ describe("the summary prompt", () => {
   });
 
   test("a prompt that leaves out a limit is refused", () => {
-    assert.throws(() => filledPrompt("Write lines of at most {maxLineLength} characters.", SUMMARY_LIMITS), {
-      message: "Placeholders the summary prompt leaves out: {maxSentences}.",
-    });
+    assert.throws(() => filledPrompt(PROMPT_WITHOUT_SENTENCES, SUMMARY_LIMITS), { message: WITHOUT_SENTENCES_REFUSED });
   });
 });

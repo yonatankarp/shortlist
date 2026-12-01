@@ -5,12 +5,18 @@ import type { Dependency } from "../../../domain/lockfile.ts";
 import { skip, SkippedKind } from "../../../domain/skipped.ts";
 import { PackageTree } from "./package-tree.ts";
 
+// The dependency of that name; a test that names one that is not there fails.
+function named(dependencies: readonly Dependency[], name: string): Dependency {
+  const found = dependencies.find((dependency) => dependency.name === name);
+  assert.ok(found, name);
+  return found;
+}
+
 // A dependency's Path, joined, and how many other direct dependencies it also comes in through.
 type ShownPath = { readonly path: string; readonly otherWays: number };
 
 function pathOf(dependencies: readonly Dependency[], name: string): ShownPath {
-  const found = dependencies.find((dependency) => dependency.name === name);
-  assert.ok(found, name);
+  const found = named(dependencies, name);
   return { path: found.path.join(" → "), otherWays: found.otherWays };
 }
 
@@ -19,8 +25,7 @@ type WaysAndWanted = { readonly ways: readonly string[][]; readonly wanted: read
 
 // Each way as "name@version range" hops, a hop without a version as "name@-".
 function waysOf(dependencies: readonly Dependency[], name: string): WaysAndWanted {
-  const found = dependencies.find((dependency) => dependency.name === name);
-  assert.ok(found, name);
+  const found = named(dependencies, name);
   return { ways: found.ways.map((way) => way.map((hop) => `${hop.name}@${hop.version?.value ?? "-"} ${hop.range}`)), wanted: [...found.wanted].sort() };
 }
 
