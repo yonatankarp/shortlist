@@ -1,7 +1,7 @@
 import type { Advisory } from "./finding.ts";
 import type { Dependency, Way } from "./lockfile.ts";
 import { mostSevere, Severity } from "./severity.ts";
-import type { SemverVersion } from "./version-scheme.ts";
+import { InRange, type SemverVersion, type VersionScheme } from "./version-scheme.ts";
 
 type RemediationActionOf = Pick<RemediationAction, "dependency" | "to" | "advisoriesResolved" | "unfixed">;
 
@@ -106,3 +106,8 @@ export function reasonOf(action: RemediationAction): Reason {
   if (action.dev) return Reason.DevelopmentOnly;
   return action.severity;
 }
+
+// Every range declared for it admits its target, so refreshing package-lock.json fixes it everywhere.
+// shortcut: npm picks the highest version in range, which is taken to be clean when the lowest fixed one is in range.
+export const isRefresh = ({ to, wanted }: RemediationAction, scheme: VersionScheme): boolean =>
+  to !== undefined && wanted.length > 0 && wanted.every((range) => scheme.satisfies(to, range) === InRange.Yes);
