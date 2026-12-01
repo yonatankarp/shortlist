@@ -2,16 +2,30 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
+import { createServer } from "node:net";
 import { join } from "node:path";
 import { NO_SCAN_HAS_THIS_ID } from "../test/application-support.ts";
+import { LISTEN_HOST } from "./adapters/inbound/http/server.ts";
+import type { Environment } from "./config.ts";
 
 const MAIN = join(import.meta.dirname, "main.ts");
-const LISTENING = /^Shortlist listening on (http:\/\/127\.0\.0\.1:\d+)$/m;
-
-type Environment = Readonly<Record<string, string>>;
+const LISTENING = /^Shortlist listening on (\S+)$/m;
+// A server that has neither listened nor exited by then has hung, and the test fails instead of waiting.
+const START_TIMEOUT_MS = 10_000;
 
 // The server as a process of its own, with only the settings given: no .env, so no token or model is read.
 const serve = (env: Environment): ChildProcess => spawn(process.execPath, [MAIN], { env, stdio: ["ignore", "pipe", "pipe"] });
+
+// A port no one listens on: one the system hands out, then frees.
+async function freePort(): Promise<number> {
+  const probe = createServer().listen(0, LISTEN_HOST);
+  await once(probe, "listening");
+  const address = probe.address();
+  assert.ok(address !== null && typeof address === "object");
+  probe.close();
+  await once(probe, "close");
+  return address.port;
+}
 
 // The address the server prints once it listens. Fails if the server exits first.
 function addressOf(server: ChildProcess): Promise<string> {
@@ -46,21 +60,22 @@ async function exitOf(server: ChildProcess): Promise<Exit> {
 }
 
 describe("the composition root", () => {
-  test("serves the API on 127.0.0.1, at the port PORT gives", async () => {
-    const server = serve({ PORT: "0" });
-    try {
-      const address = await addressOf(server);
-      const response = await fetch(`${address}/api/scans/${NO_SCAN_HAS_THIS_ID}`);
-      assert.equal(response.status, 404);
-      assert.deepEqual(await response.json(), { message: "No scan has this id." });
-    } finally {
-      await stop(server);
-    }
+  test("serves the API on 127.0.0.1, at the port PORT gives", { timeout: START_TIMEOUT_MS }, async (t) => {
+    const port = await freePort();
+    const server = serve({ PORT: String(port) });
+    t.after(() => stop(server));
+    const address = await addressOf(server);
+    assert.equal(address, `http://${LISTEN_HOST}:${port}`);
+    const response = await fetch(`${address}/api/scans/${NO_SCAN_HAS_THIS_ID}`);
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { message: "No scan has this id." });
   });
 
-  test("does not start with a setting out of range, and names the variable", async () => {
-    const { code, stderr } = await exitOf(serve({ PORT: "0", OSV_TIMEOUT_MS: "120001" }));
-    assert.notEqual(code, 0);
+  test("does not start with a setting out of range, and names the variable", { timeout: START_TIMEOUT_MS }, async (t) => {
+    const server = serve({ PORT: "0", OSV_TIMEOUT_MS: "120001" });
+    t.after(() => stop(server));
+    const { code, stderr } = await exitOf(server);
+    assert.equal(code, 1);
     assert.match(stderr, /OSV_TIMEOUT_MS must be a whole number from 1 to 120000\./);
   });
 });
