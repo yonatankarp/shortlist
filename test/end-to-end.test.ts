@@ -17,7 +17,7 @@ import { OsvAdvisorySource, type QueryBatch } from "../src/adapters/outbound/osv
 import { uuidV7Ids } from "../src/adapters/outbound/system.ts";
 import { ScanRunner } from "../src/application/scan-runner.ts";
 import { ScanService } from "../src/application/scan-service.ts";
-import { MAX_REGISTRY_NAMES } from "../src/domain/prioritize.ts";
+import { MAX_REGISTRY_NAMES } from "../src/domain/registry-names.ts";
 import { SUMMARY_LIMITS } from "../src/domain/summary.ts";
 import { RecordingLogger } from "./application-support.ts";
 import { FakeFetch, json, type Route } from "./http-support.ts";

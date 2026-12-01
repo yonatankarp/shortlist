@@ -11,7 +11,7 @@ import {
   toughCookieViaRequest,
 } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
-import { type AnyChange, Difficulty, Group, ChangeKind, OverrideChange, PackageChange, planChanges, RefreshChange, registryNames, shownPaths, UpdateChange, Urgency, Releases } from "./change.ts";
+import { type AnyChange, Difficulty, Group, ChangeKind, OverrideChange, PackageChange, planChanges, RefreshChange, shownPaths, UpdateChange, Urgency, Releases } from "./change.ts";
 import { Severity } from "./severity.ts";
 
 // The changes for findings given in rank order, one action each. Which list a finding is on, and the rank order itself,
@@ -30,7 +30,6 @@ describe("Requirement: Fix first actions become changes", () => {
     assert.equal(line(change!), "refresh - → -: minimist");
     assert.deepEqual(change!.items[0]!.paths, [["mkdirp", "minimist"], ["rc", "minimist"]]);
     assert.equal(change!.difficulty, Difficulty.DropIn);
-    assert.deepEqual(registryNames([actionFor(minimist)], npmVersionScheme), []);
   });
 
   test("a package with no fix is its own change, with no fix yet", () => {
@@ -52,12 +51,6 @@ describe("Requirement: An indirect action climbs its ways", () => {
     assert.deepEqual(changes.map(line), ["update mongodb 3.1.1 → 3.1.3: bson"]);
     assert.deepEqual(changes[0]?.items[0]?.paths, [["mongodb", "mongodb-core", "bson"]]);
     assert.equal(changes[0]?.difficulty, Difficulty.DropIn);
-  });
-
-  test("the registry is asked only for the names on the ways of actions a refresh does not fix", () => {
-    const refreshable = finding({ name: "ms", direct: false, ways: [way("debug@2.6.9 ^2.6.0", "ms@1.0.0 ^1.0.0")], wanted: ["^1.0.0"], ranges: fixedIn("1.0.1") });
-    const fixFirst = [BSON, refreshable, finding({ name: "direct-one" })].map(actionFor);
-    assert.deepEqual(registryNames(fixFirst, npmVersionScheme).sort(), ["bson", "mongodb", "mongodb-core"]);
   });
 
   test("a way that re-resolves to a fixed version at the installed release is a refresh for that way", () => {

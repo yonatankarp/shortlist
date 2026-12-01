@@ -5,6 +5,7 @@ import { ScanFailure } from "../../../application/scan-failure.ts";
 import { FailureKind } from "../../../domain/failure.ts";
 import type { Dependency } from "../../../domain/lockfile.ts";
 import { skip, SkippedKind } from "../../../domain/skipped.ts";
+import { skipReason } from "../../skip-reason.ts";
 import { readPackageLock } from "./package-lock.ts";
 
 // A lockfile as npm writes it: `packages` keyed by install path, "" being the root package.
@@ -277,7 +278,7 @@ describe("Requirement: Whatever is skipped is logged and explained", () => {
       ["ok"],
     );
     assert.deepEqual(skipped[0], skip(SkippedKind.InvalidVersion, "odd", "github:user/repo"));
-    assert.equal(skipped[0]?.reason, "version `github:user/repo` isn't a version number we can check");
+    assert.equal(skipped[0] && skipReason(skipped[0]), "version `github:user/repo` isn't a version number we can check");
     assert.equal(skipped.length, 2);
     assert.equal(logger.warnings.length, 2);
     assert.match(logger.warnings[0] ?? "", /odd/);

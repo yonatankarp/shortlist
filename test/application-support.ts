@@ -17,12 +17,13 @@ import type { AdvisoryMatch, Hop } from "../src/domain/finding.ts";
 import { Releases } from "../src/domain/change.ts";
 import { KnownExploited } from "../src/domain/known-exploited.ts";
 import { Dependency, LockfileContents } from "../src/domain/lockfile.ts";
-import { MAX_REGISTRY_NAMES } from "../src/domain/prioritize.ts";
+import { MAX_REGISTRY_NAMES } from "../src/domain/registry-names.ts";
 import type { RepoRef } from "../src/domain/repo-ref.ts";
 import { type AnyScan, type CompletedScan, type FailedScan, type OpenScan, ScanKind } from "../src/domain/scan.ts";
 import { ScanId } from "../src/domain/scan-id.ts";
 import type { ScanReport } from "../src/domain/scan-report.ts";
-import { SUMMARY_LIMITS, type SummaryLimits } from "../src/domain/summary.ts";
+import { SUMMARY_LIMITS } from "../src/domain/summary.ts";
+import type { SummaryLimits } from "../src/domain/summary-check.ts";
 import { v } from "./domain-support.ts";
 
 export function dependency(name: string, version: string, { direct = true, dev = false, ways = [] as Hop[][], wanted = [] as string[] } = {}): Dependency {

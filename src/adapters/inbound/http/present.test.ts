@@ -5,7 +5,8 @@ import { bsonUnderMongodb, MONGODB, MONGODB_RELEASES, nested } from "../../../..
 import { DataSource, RepositoryNotFoundFailure, SourceUnavailableFailure } from "../../../domain/failure.ts";
 import { AffectedRange, type Finding } from "../../../domain/finding.ts";
 import { Releases } from "../../../domain/change.ts";
-import { prioritize, rankActions, reportOf } from "../../../domain/prioritize.ts";
+import { reportOf } from "../../../domain/build-report.ts";
+import { prioritize, rankActions } from "../../../domain/prioritize.ts";
 import { RepoRef } from "../../../domain/repo-ref.ts";
 import { type AnyScan, Scan } from "../../../domain/scan.ts";
 import { ScanId } from "../../../domain/scan-id.ts";
