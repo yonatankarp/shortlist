@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NO_SCAN_HAS_THIS_ID } from "../test/application-support.ts";
 import { LISTEN_HOST } from "./adapters/inbound/http/server.ts";
@@ -13,8 +14,10 @@ const LISTENING = /^Shortlist listening on (\S+)$/m;
 // A server that has neither listened nor exited by then has hung, and the test fails instead of waiting.
 const START_TIMEOUT_MS = 10_000;
 
-// The server as a process of its own, with only the settings given: no .env, so no token or model is read.
-const serve = (env: Environment): ChildProcess => spawn(process.execPath, [MAIN], { env, stdio: ["ignore", "pipe", "pipe"] });
+// The server as a process of its own, with only the settings given: no .env, so no token or model is read. It runs
+// outside the repository, so nothing it reads may depend on the working directory.
+const serve = (env: Environment): ChildProcess =>
+  spawn(process.execPath, [MAIN], { env, cwd: tmpdir(), stdio: ["ignore", "pipe", "pipe"] });
 
 // A port no one listens on: one the system hands out, then frees.
 async function freePort(): Promise<number> {
@@ -69,6 +72,13 @@ describe("the composition root", () => {
     const response = await fetch(`${address}/api/scans/${NO_SCAN_HAS_THIS_ID}`);
     assert.equal(response.status, 404);
     assert.deepEqual(await response.json(), { message: "No scan has this id." });
+  });
+
+  test("with a model, reads the summary prompt beside its adapter and starts", { timeout: START_TIMEOUT_MS }, async (t) => {
+    const port = await freePort();
+    const server = serve({ PORT: String(port), LLM_MODEL: "test-model" });
+    t.after(() => stop(server));
+    assert.equal(await addressOf(server), `http://${LISTEN_HOST}:${port}`);
   });
 
   test("does not start with a setting out of range, and names the variable", { timeout: START_TIMEOUT_MS }, async (t) => {
