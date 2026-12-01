@@ -1,4 +1,3 @@
-import semver from "semver";
 import { type AnyChange, type Change, ChangeKind, fullyFixes } from "../../../domain/change.ts";
 import {
   type AnyPlanLine,
@@ -13,7 +12,6 @@ import {
 } from "../../../domain/plan.ts";
 import type { RemediationAction } from "../../../domain/remediation-action.ts";
 import type { ScanReport } from "../../../domain/scan-report.ts";
-import type { SemverVersion } from "../../../domain/version-scheme.ts";
 import { unreachable } from "../../../domain/unreachable.ts";
 import { Theme } from "../../../domain/weakness.ts";
 import { changeTitle, parentsOf } from "./change-phrase.ts";
@@ -31,13 +29,6 @@ const listed = (names: readonly string[]): string =>
     : `${names.slice(0, NAMES_LISTED).join(", ")} and ${names.length - NAMES_LISTED} more`;
 
 const lowerFirst = (text: string): string => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
-
-// A version's major as people say it: "4" for 4.0.10, and "0.3" for 0.3.5, since below 1.0.0 the minor breaks. The
-// plan is worded for npm, so npm's semver reads it.
-const majorOf = ({ value }: SemverVersion): string => {
-  const { major, minor } = new semver.SemVer(value);
-  return major === 0 ? `0.${minor}` : `${major}`;
-};
 
 const THEME_WORDS: Readonly<Record<Theme, string>> = Object.freeze({
   [Theme.Outage]: "let a crafted request freeze or crash your server",
@@ -112,11 +103,9 @@ function quickWinsText({ refreshed, dropIns }: QuickWinsLine): string {
   return `Quick wins: ${parts.filter(Boolean).join("; ")}.`;
 }
 
-// A version's major, or nothing when the lockfile gives no version, so the line never says "undefined".
-const majorOrNothing = (version: SemverVersion | undefined): string => (version ? majorOf(version) : "");
-
+// Each change by its release lines, and none for a version the lockfile does not give, so it never says "undefined".
 function needsWorkText({ changes }: NeedsWorkLine): string {
-  const names = changes.map(({ name, from, to }) => `${name} ${majorOrNothing(from)}→${majorOrNothing(to)}`);
+  const names = changes.map(({ name, fromLine = "", toLine = "" }) => `${name} ${fromLine}→${toLine}`);
   return `Needs work: ${listed(names)} ${names.length === 1 ? "crosses" : "cross"} a major version.`;
 }
 

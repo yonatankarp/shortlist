@@ -84,6 +84,10 @@ describe("Requirement: The plan", () => {
     assert.equal(planText(report)[1], "Needs work: express →5 crosses a major version.");
   });
 
+  test("an update on 0.0.x names its whole versions, since each is its own release line", () => {
+    assert.equal(planOfFindings([finding({ name: "minimist", version: "0.0.8", ranges: fixedIn("0.0.10") })])[1], "Needs work: minimist 0.0.8→0.0.10 crosses a major version.");
+  });
+
   test("two packages with no fix are named together", () => {
     const none = ["swig", "marked"].map((name) => finding({ name, version: "1.0.0", ranges: noFix }));
     assert.equal(planOfFindings(none).at(-1), "Blocked: marked and swig have no fix, so plan to replace them.");

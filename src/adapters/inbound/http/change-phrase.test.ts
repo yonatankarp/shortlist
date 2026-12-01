@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { finding, fixedIn, malicious } from "../../../../test/domain-support.ts";
 import { bsonUnderMongodb, hop, MONGODB, MONGODB_RELEASES, nested, release, type ReleaseList, reportOf } from "../../../../test/presenter-support.ts";
 import { AffectedRange, type Finding } from "../../../domain/finding.ts";
-import type { AnyChange } from "../../../domain/change.ts";
+import type { AnyChange, ChangeItem } from "../../../domain/change.ts";
 import { Severity } from "../../../domain/severity.ts";
 import {
   changeNote,
@@ -17,6 +17,7 @@ import {
   moreText,
   plainWords,
   shortReasonText,
+  type Tone,
   tone,
   warningOf,
 } from "./change-phrase.ts";
@@ -30,8 +31,11 @@ function changes(findings: readonly Finding[], releases: ReleaseList = new Map()
   return [...report.changes, ...report.canWaitChanges];
 }
 
+// A change, and one package's item in it.
+type ChangeAndItem = { readonly change: AnyChange; readonly item: ChangeItem };
+
 // The change that fixes `name`, whichever list it is in, and that package's item in it.
-function changeFixing(name: string, findings: readonly Finding[]) {
+function changeFixing(name: string, findings: readonly Finding[]): ChangeAndItem {
   const change = changes(findings).find((each) => each.items.some(({ action }) => action.name === name));
   const item = change?.items.find(({ action }) => action.name === name);
   assert.ok(change && item, `no change fixes ${name}`);
@@ -261,7 +265,10 @@ describe("Requirement: Start here and Do now", () => {
 });
 
 describe("Requirement: A row stays on one line", () => {
-  const top = (spec: Parameters<typeof finding>[0]) => {
+  // A row's chip and the tone of its dot.
+  type Chip = { readonly chip: string; readonly tone: Tone };
+
+  const top = (spec: Parameters<typeof finding>[0]): Chip => {
     const [change] = changes([finding({ name: "x", ...spec })]);
     assert.ok(change);
     return { chip: shortReasonText(change.top), tone: tone(change.top) };

@@ -26,21 +26,25 @@ function assertOther(raw: string): void {
   assert.equal(version.value, raw);
 }
 
-describe("Requirement: Versions are ordered by their ecosystem's version scheme", () => {
-  test("Scenario: Numeric comparison", () => {
+describe("npmVersionScheme orders and reads versions", () => {
+  test("cannot be changed", () => {
+    assert.ok(Object.isFrozen(npmVersionScheme));
+  });
+
+  test("numbers compare as numbers", () => {
     assertLower("4.17.9", "4.17.10");
   });
 
-  test("Scenario: Pre-release before release", () => {
+  test("a pre-release comes before its release", () => {
     assertLower("2.0.0-beta.1", "2.0.0");
     assertLower("1.0.0-rc-1", "1.0.0");
   });
 
-  test("Scenario: Not a version", () => {
+  test("text that is not a version is kept as it was written", () => {
     assertOther("latest");
   });
 
-  test("Scenario: Leading zeros", () => {
+  test("a part with a leading zero is not a version", () => {
     assertOther("2024.01.05");
     assert.equal(semverOf("2024.1.5").value, "2024.1.5");
   });
@@ -87,9 +91,15 @@ function isBreaking(from: string, to: string): boolean {
   return npmVersionScheme.isBreaking(semverOf(from), semverOf(to));
 }
 
+// An update from one version to a higher one.
+type Upgrade = { readonly from: string; readonly to: string };
+const upgrade = (from: string, to: string): Upgrade => ({ from, to });
+
+const lineOf = (raw: string): string => npmVersionScheme.line(semverOf(raw));
+
 describe("Requirement: Updates that may need code changes are marked", () => {
   test("Scenario: Compatible update", () => {
-    for (const [from, to] of [["4.17.15", "4.17.21"], ["1.2.0", "1.5.0"], ["0.21.0", "0.21.2"]] as const) {
+    for (const { from, to } of [upgrade("4.17.15", "4.17.21"), upgrade("1.2.0", "1.5.0"), upgrade("0.21.0", "0.21.2")]) {
       assert.equal(isBreaking(from, to), false, `${from} -> ${to}`);
     }
   });
@@ -103,82 +113,102 @@ describe("Requirement: Updates that may need code changes are marked", () => {
     assert.equal(isBreaking("0.21.0", "0.22.0"), true);
     assert.equal(isBreaking("0.0.3", "0.0.4"), true);
   });
+
+  test("a version's release line is its major, its major and minor below 1.0.0, and the whole version on 0.0.x", () => {
+    assert.deepEqual(["4.0.10", "4.17.21-rc.1", "0.3.5", "0.0.3"].map(lineOf), ["4", "4", "0.3", "0.0.3"]);
+  });
+
+  test("an update may need code changes exactly when it leaves its release line", () => {
+    const upgrades = [
+      upgrade("4.17.15", "4.17.21"),
+      upgrade("2.8.0", "3.0.1"),
+      upgrade("0.21.0", "0.21.2"),
+      upgrade("0.21.0", "0.22.0"),
+      upgrade("0.0.3", "0.0.4"),
+      upgrade("0.0.8", "1.2.6"),
+      upgrade("1.0.0-beta.1", "1.0.0"),
+    ];
+    for (const { from, to } of upgrades) assert.equal(lineOf(from) !== lineOf(to), isBreaking(from, to), `${from} -> ${to}`);
+  });
 });
 
-// [range, versions it holds, versions it does not]
-const RANGES: readonly (readonly [string, readonly string[], readonly string[]])[] = [
-  ["1.2.3", ["1.2.3"], ["1.2.4", "1.2.2"]],
-  ["=1.2.3", ["1.2.3"], ["1.2.4"]],
-  ["v1.2.3", ["1.2.3"], ["1.2.4"]],
-  ["^1.2.3", ["1.2.3", "1.9.0"], ["1.2.2", "2.0.0", "2.0.0-0"]],
-  ["^1.2", ["1.2.0", "1.9.9"], ["1.1.9", "2.0.0"]],
-  ["^1.2.x", ["1.2.0", "1.9.0"], ["2.0.0"]],
-  ["^1.x", ["1.0.0", "1.9.0"], ["2.0.0"]],
-  ["^1", ["1.0.0", "1.9.0"], ["2.0.0", "0.9.0"]],
-  ["^0.2.3", ["0.2.3", "0.2.9"], ["0.3.0", "0.2.2"]],
-  ["^0.0.3", ["0.0.3"], ["0.0.4", "0.1.0"]],
-  ["^0.0.x", ["0.0.0", "0.0.9"], ["0.1.0"]],
-  ["^0.0", ["0.0.9"], ["0.1.0"]],
-  ["^0.x", ["0.0.1", "0.9.0"], ["1.0.0"]],
-  ["~1.2.3", ["1.2.3", "1.2.9"], ["1.3.0", "1.2.2"]],
-  ["~1.2", ["1.2.0", "1.2.9"], ["1.3.0"]],
-  ["~1", ["1.0.0", "1.9.9"], ["2.0.0"]],
-  ["~0.2.3", ["0.2.3", "0.2.9"], ["0.3.0"]],
-  ["~>1.2.3", ["1.2.5"], ["1.3.0"]],
-  ["*", ["0.0.0", "9.9.9"], ["1.0.0-beta"]],
-  ["", ["1.0.0"], []],
-  ["x", ["1.0.0"], []],
-  ["1.x", ["1.0.0", "1.9.9"], ["2.0.0", "0.9.9"]],
-  ["1.2.X", ["1.2.0", "1.2.9"], ["1.3.0"]],
-  ["1", ["1.0.0", "1.9.9"], ["2.0.0"]],
-  ["1.2", ["1.2.0", "1.2.9"], ["1.3.0"]],
-  [">1.2.3", ["1.2.4"], ["1.2.3"]],
-  [">1.2", ["1.3.0"], ["1.2.9"]],
-  [">1", ["2.0.0"], ["1.9.9"]],
-  [">=1.2", ["1.2.0"], ["1.1.9"]],
-  ["<1.2", ["1.1.9"], ["1.2.0", "1.2.0-beta"]],
-  ["<1.2.3", ["1.2.2"], ["1.2.3"]],
-  ["<=1.2", ["1.2.9"], ["1.3.0"]],
-  ["<=1", ["1.9.9"], ["2.0.0"]],
-  [">*", [], ["1.0.0"]],
-  [">= 1.2.3 < 2", ["1.2.3", "1.9.9"], ["2.0.0", "1.2.2"]],
-  [">=1.2.7 <1.3.0", ["1.2.7", "1.2.99"], ["1.2.6", "1.3.0"]],
-  ["1.2.3 - 2.3.4", ["1.2.3", "2.3.4"], ["1.2.2", "2.3.5"]],
-  ["1.2 - 2.3.4", ["1.2.0"], ["1.1.9"]],
-  ["1.2.3 - 2.3", ["2.3.9"], ["2.4.0"]],
-  ["1.2.3 - 2", ["2.9.9"], ["3.0.0"]],
-  ["* - 2", ["0.0.1"], ["3.0.0"]],
-  ["1.2.7 || >=1.2.9 <2.0.0", ["1.2.7", "1.2.9", "1.4.6"], ["1.2.8", "2.0.0"]],
-  ["^1.0.0 || ^2.0.0", ["1.5.0", "2.5.0"], ["3.0.0"]],
-  ["  ^1.2.3  ", ["1.5.0"], ["2.0.0"]],
+// A range, the versions it holds, and those it does not.
+type RangeCase = { readonly range: string; readonly inside: readonly string[]; readonly outside: readonly string[] };
+const rangeCase = (range: string, inside: readonly string[], outside: readonly string[]): RangeCase => ({ range, inside, outside });
+
+const RANGES: readonly RangeCase[] = [
+  rangeCase("1.2.3", ["1.2.3"], ["1.2.4", "1.2.2"]),
+  rangeCase("=1.2.3", ["1.2.3"], ["1.2.4"]),
+  rangeCase("v1.2.3", ["1.2.3"], ["1.2.4"]),
+  rangeCase("^1.2.3", ["1.2.3", "1.9.0"], ["1.2.2", "2.0.0", "2.0.0-0"]),
+  rangeCase("^1.2", ["1.2.0", "1.9.9"], ["1.1.9", "2.0.0"]),
+  rangeCase("^1.2.x", ["1.2.0", "1.9.0"], ["2.0.0"]),
+  rangeCase("^1.x", ["1.0.0", "1.9.0"], ["2.0.0"]),
+  rangeCase("^1", ["1.0.0", "1.9.0"], ["2.0.0", "0.9.0"]),
+  rangeCase("^0.2.3", ["0.2.3", "0.2.9"], ["0.3.0", "0.2.2"]),
+  rangeCase("^0.0.3", ["0.0.3"], ["0.0.4", "0.1.0"]),
+  rangeCase("^0.0.x", ["0.0.0", "0.0.9"], ["0.1.0"]),
+  rangeCase("^0.0", ["0.0.9"], ["0.1.0"]),
+  rangeCase("^0.x", ["0.0.1", "0.9.0"], ["1.0.0"]),
+  rangeCase("~1.2.3", ["1.2.3", "1.2.9"], ["1.3.0", "1.2.2"]),
+  rangeCase("~1.2", ["1.2.0", "1.2.9"], ["1.3.0"]),
+  rangeCase("~1", ["1.0.0", "1.9.9"], ["2.0.0"]),
+  rangeCase("~0.2.3", ["0.2.3", "0.2.9"], ["0.3.0"]),
+  rangeCase("~>1.2.3", ["1.2.5"], ["1.3.0"]),
+  rangeCase("*", ["0.0.0", "9.9.9"], ["1.0.0-beta"]),
+  rangeCase("", ["1.0.0"], []),
+  rangeCase("x", ["1.0.0"], []),
+  rangeCase("1.x", ["1.0.0", "1.9.9"], ["2.0.0", "0.9.9"]),
+  rangeCase("1.2.X", ["1.2.0", "1.2.9"], ["1.3.0"]),
+  rangeCase("1", ["1.0.0", "1.9.9"], ["2.0.0"]),
+  rangeCase("1.2", ["1.2.0", "1.2.9"], ["1.3.0"]),
+  rangeCase(">1.2.3", ["1.2.4"], ["1.2.3"]),
+  rangeCase(">1.2", ["1.3.0"], ["1.2.9"]),
+  rangeCase(">1", ["2.0.0"], ["1.9.9"]),
+  rangeCase(">=1.2", ["1.2.0"], ["1.1.9"]),
+  rangeCase("<1.2", ["1.1.9"], ["1.2.0", "1.2.0-beta"]),
+  rangeCase("<1.2.3", ["1.2.2"], ["1.2.3"]),
+  rangeCase("<=1.2", ["1.2.9"], ["1.3.0"]),
+  rangeCase("<=1", ["1.9.9"], ["2.0.0"]),
+  rangeCase(">*", [], ["1.0.0"]),
+  rangeCase(">= 1.2.3 < 2", ["1.2.3", "1.9.9"], ["2.0.0", "1.2.2"]),
+  rangeCase(">=1.2.7 <1.3.0", ["1.2.7", "1.2.99"], ["1.2.6", "1.3.0"]),
+  rangeCase("1.2.3 - 2.3.4", ["1.2.3", "2.3.4"], ["1.2.2", "2.3.5"]),
+  rangeCase("1.2 - 2.3.4", ["1.2.0"], ["1.1.9"]),
+  rangeCase("1.2.3 - 2.3", ["2.3.9"], ["2.4.0"]),
+  rangeCase("1.2.3 - 2", ["2.9.9"], ["3.0.0"]),
+  rangeCase("* - 2", ["0.0.1"], ["3.0.0"]),
+  rangeCase("1.2.7 || >=1.2.9 <2.0.0", ["1.2.7", "1.2.9", "1.4.6"], ["1.2.8", "2.0.0"]),
+  rangeCase("^1.0.0 || ^2.0.0", ["1.5.0", "2.5.0"], ["3.0.0"]),
+  rangeCase("  ^1.2.3  ", ["1.5.0"], ["2.0.0"]),
   // A prerelease is in a range only when a comparator names a prerelease of the same major, minor and patch.
-  [">1.2.3-alpha.3", ["1.2.3-alpha.7", "3.4.5"], ["3.4.5-alpha.9", "1.2.3-alpha.2"]],
-  ["^1.2.3-beta.2", ["1.2.3-beta.4", "1.3.0"], ["1.3.0-beta", "1.2.3-beta.1"]],
-  ["~1.2.3-beta.2", ["1.2.3-beta.4", "1.2.4"], ["1.2.4-beta.2"]],
-  ["1.2.3-beta.2", ["1.2.3-beta.2"], ["1.2.3-beta.3", "1.2.3"]],
-  ["^1.2.3", ["1.2.3+build.5"], ["1.3.0-rc.1"]],
+  rangeCase(">1.2.3-alpha.3", ["1.2.3-alpha.7", "3.4.5"], ["3.4.5-alpha.9", "1.2.3-alpha.2"]),
+  rangeCase("^1.2.3-beta.2", ["1.2.3-beta.4", "1.3.0"], ["1.3.0-beta", "1.2.3-beta.1"]),
+  rangeCase("~1.2.3-beta.2", ["1.2.3-beta.4", "1.2.4"], ["1.2.4-beta.2"]),
+  rangeCase("1.2.3-beta.2", ["1.2.3-beta.2"], ["1.2.3-beta.3", "1.2.3"]),
+  rangeCase("^1.2.3", ["1.2.3+build.5"], ["1.3.0-rc.1"]),
   // Each operator on a partial or a wildcard.
-  ["<1", ["0.9.9"], ["1.0.0", "1.0.0-beta"]],
-  ["<=1.2.3", ["1.2.3", "1.2.2"], ["1.2.4"]],
-  ["<=1.2.x", ["1.2.9"], ["1.3.0"]],
-  ["=1.2", ["1.2.0", "1.2.9"], ["1.3.0", "1.1.9"]],
-  ["~1.x", ["1.0.0", "1.9.9"], ["2.0.0"]],
-  ["~>1.2", ["1.2.0", "1.2.9"], ["1.3.0"]],
-  [">=1", ["1.0.0", "9.0.0"], ["0.9.9"]],
-  ["<*", [], ["0.0.0", "1.0.0"]],
-  [">=*", ["0.0.0", "1.0.0"], []],
-  ["<=*", ["0.0.0", "1.0.0"], []],
-  ["^*", ["0.0.0", "1.0.0"], []],
-  ["~*", ["0.0.0", "1.0.0"], []],
-  ["=*", ["0.0.0", "1.0.0"], []],
-  ["^0.0.3-beta.1", ["0.0.3-beta.2", "0.0.3"], ["0.0.4", "0.0.3-alpha"]],
+  rangeCase("<1", ["0.9.9"], ["1.0.0", "1.0.0-beta"]),
+  rangeCase("<=1.2.3", ["1.2.3", "1.2.2"], ["1.2.4"]),
+  rangeCase("<=1.2.x", ["1.2.9"], ["1.3.0"]),
+  rangeCase("=1.2", ["1.2.0", "1.2.9"], ["1.3.0", "1.1.9"]),
+  rangeCase("~1.x", ["1.0.0", "1.9.9"], ["2.0.0"]),
+  rangeCase("~>1.2", ["1.2.0", "1.2.9"], ["1.3.0"]),
+  rangeCase(">=1", ["1.0.0", "9.0.0"], ["0.9.9"]),
+  rangeCase("<*", [], ["0.0.0", "1.0.0"]),
+  rangeCase(">=*", ["0.0.0", "1.0.0"], []),
+  rangeCase("<=*", ["0.0.0", "1.0.0"], []),
+  rangeCase("^*", ["0.0.0", "1.0.0"], []),
+  rangeCase("~*", ["0.0.0", "1.0.0"], []),
+  rangeCase("=*", ["0.0.0", "1.0.0"], []),
+  rangeCase("^0.0.3-beta.1", ["0.0.3-beta.2", "0.0.3"], ["0.0.4", "0.0.3-alpha"]),
 ];
 
 const satisfies = (version: string, range: string) => npmVersionScheme.satisfies(semverOf(version), range);
 
 describe("Requirement: npm ranges are read, or are unknown", () => {
   test("each range holds its versions and no others", () => {
-    for (const [range, inside, outside] of RANGES) {
+    for (const { range, inside, outside } of RANGES) {
       for (const version of inside) assert.equal(satisfies(version, range), InRange.Yes, `${range} holds ${version}`);
       for (const version of outside) assert.equal(satisfies(version, range), InRange.No, `${range} does not hold ${version}`);
     }
