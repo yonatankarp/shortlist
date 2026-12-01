@@ -11,7 +11,6 @@ It is built for an engineering lead without a security team. A scanner report li
 Paste one of these into the start page:
 
 - https://github.com/OWASP/NodeGoat: many issues. When last scanned, a refresh of package-lock.json removed a malicious package and fully fixed 13 more urgent ones, then came 19 updates.
-- https://github.com/cr0hn/vulnerable-node: a short list. One refresh fixes all 3 urgent packages, and 2 can wait.
 - https://github.com/vueschool/vuejs-masterclass-2024-edition: an everyday app, to see how a typical project reads.
 
 ## Running it
