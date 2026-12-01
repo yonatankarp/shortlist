@@ -2,13 +2,12 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { actionFor, finding, fixedIn, way } from "../../test/domain-support.ts";
-import { bsonViaMongodb, minimistViaMkdirpAndRc } from "../../test/domain-fixtures.ts";
+import { bsonViaMongodb, minimistViaMkdirpAndRc, qsViaExpress } from "../../test/domain-fixtures.ts";
 import { rankActions } from "./prioritize.ts";
 import { namesPastCap, registryNames, registryNamesOf } from "./registry-names.ts";
-import { Severity } from "./severity.ts";
 
 // qs comes in through express and can wait; bson comes in through mongodb and mongodb-core, and is Fix first.
-const QS = finding({ name: "qs", version: "6.5.2", severity: Severity.Moderate, direct: false, ways: [way("express@4.0.0 ^4.0.0", "qs@6.5.2 6.5.2")], wanted: ["6.5.2"], ranges: fixedIn("6.5.3") });
+const QS = qsViaExpress();
 
 describe("registryNames", () => {
   test("a refresh needs no release", () => {
