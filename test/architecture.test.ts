@@ -57,6 +57,29 @@ function violationOf(path: string, layer: Layer, specifier: string): string | un
   return `${path} imports "${specifier}" (${targetLayer ?? "outside the layers"})`;
 }
 
+// The page (web/) is an inbound adapter built for the browser. It may import from src/ only types, and only from
+// the HTTP adapter, which presents what the API sends, so no server code reaches the bundle. Paths are relative
+// to the repository root. `import type` is the only form accepted; an inline `{ type X }` counts as a value.
+const PAGE_IMPORT =
+  /(?:import|export)(\s+type)?\s[^;]*?from\s*["']([^"']+)["']|import\s*\(?\s*["']([^"']+)["']/g;
+const PAGE_MAY_IMPORT_TYPES_FROM = "src/adapters/inbound/http/";
+
+function findPageViolations(files: SourceFile[]): string[] {
+  return files.flatMap(({ path, source }) =>
+    [...source.matchAll(PAGE_IMPORT)].flatMap((match) => pageViolationOf(path, match) ?? []),
+  );
+}
+
+// What is wrong with one import of a page file, if anything: match[1] is set for `import type`.
+function pageViolationOf(path: string, match: RegExpExecArray): string | undefined {
+  const specifier = (match[2] ?? match[3]) as string;
+  if (!specifier.startsWith(".")) return undefined;
+  const target = join(dirname(path), specifier);
+  if (target.startsWith("web/")) return undefined;
+  if (match[1] && target.startsWith(PAGE_MAY_IMPORT_TYPES_FROM)) return undefined;
+  return `${path} imports "${specifier}"`;
+}
+
 function readSources(root: string): SourceFile[] {
   return globSync("**/*.{ts,tsx}", { cwd: root, exclude: ["**/*.test.ts", "**/*.test.tsx"] }).map((path) => ({
     path,
@@ -118,5 +141,34 @@ describe("layer dependency rules", () => {
     // Without this, a renamed or empty src/ would make the check pass without checking anything.
     assert.ok(files.length > 0, "found no source files under src/");
     assert.deepEqual(findViolations(files), []);
+  });
+});
+
+describe("the page's dependency rule", () => {
+  test("the page may import only types, and only from the HTTP adapter", () => {
+    const files = [
+      { path: "web/src/App.tsx", source: `import { presentScan } from "../../src/adapters/inbound/http/present.ts";` },
+      { path: "web/src/Review.tsx", source: `import type { Scan } from "../../src/domain/scan.ts";` },
+      { path: "web/src/api.ts", source: `import "../../src/main.ts";` },
+    ];
+    assert.equal(findPageViolations(files).length, 3);
+  });
+
+  test("type imports from the HTTP adapter, packages and the page's own files are allowed", () => {
+    const files = [
+      {
+        path: "web/src/App.tsx",
+        source: `import type { ScanView } from "../../src/adapters/inbound/http/present.ts";\nimport { useState } from "react";\nimport { Review } from "./Review.tsx";\nimport "./styles.css";`,
+      },
+    ];
+    assert.deepEqual(findPageViolations(files), []);
+  });
+
+  test("the page follows the rule", () => {
+    const root = join(import.meta.dirname, "..");
+    const files = readSources(join(root, "web", "src")).map(({ path, source }) => ({ path: join("web", "src", path), source }));
+    assert.ok(files.length > 0, "found no source files under web/src/");
+    assert.ok(files.some(({ path }) => path.endsWith(".tsx")), "found no .tsx files under web/src/");
+    assert.deepEqual(findPageViolations(files), []);
   });
 });
