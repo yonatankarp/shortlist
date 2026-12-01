@@ -1,12 +1,16 @@
+import { reportOf } from "./build-report.ts";
+import type { Releases } from "./change.ts";
+import { compareText } from "./compare-text.ts";
 import { type Finding, packageKey } from "./finding.ts";
-import { planChanges, registryNames, type Releases, Urgency } from "./change.ts";
 import type { Dependency } from "./lockfile.ts";
-import { RemediationAction, urgentSeverityOf } from "./remediation-action.ts";
-import { ScanReport } from "./scan-report.ts";
+import { type Ranked, rankedOf } from "./ranked.ts";
+import { MAX_REGISTRY_NAMES } from "./registry-names.ts";
+import { RemediationAction } from "./remediation-action.ts";
+import type { ScanReport } from "./scan-report.ts";
 import { severityRank } from "./severity.ts";
 import type { Skipped } from "./skipped.ts";
 import { upgradeTarget } from "./upgrade-target.ts";
-import { compareText, type VersionScheme } from "./version-scheme.ts";
+import type { VersionScheme } from "./version-scheme.ts";
 
 // One installed package version and its findings, one per advisory.
 type Group = { readonly dependency: Dependency; readonly findings: readonly Finding[] };
@@ -62,58 +66,13 @@ function byRank(scheme: VersionScheme): (a: RemediationAction, b: RemediationAct
   };
 }
 
-const isFixFirst = (action: RemediationAction): boolean => urgentSeverityOf(action) !== undefined;
-
-// A scan's actions, each list in rank order.
-export type Ranked = {
-  readonly fixFirst: readonly RemediationAction[];
-  readonly canWait: readonly RemediationAction[];
-};
-
 // Turns a scan's findings into its ranked actions. Pure: everything it needs is passed in.
 export function rankActions(findings: readonly Finding[], scheme: VersionScheme): Ranked {
-  const ranked = groupByInstalledVersion(findings)
-    .map((group) => toAction(group, scheme))
-    .sort(byRank(scheme));
-  return { fixFirst: ranked.filter(isFixFirst), canWait: ranked.filter((action) => !isFixFirst(action)) };
-}
-
-// A scan asks the registry for at most this many names unless the server is set otherwise.
-export const MAX_REGISTRY_NAMES = 150;
-
-// The names a scan asks the registry for, at most `max`: those the urgent changes need first, then the can-wait
-// changes'. A package whose names fall past the cap is its own change.
-export function registryNamesOf(ranked: Ranked, scheme: VersionScheme, max: number): readonly string[] {
-  return Object.freeze(neededNamesOf(ranked, scheme).slice(0, max));
-}
-
-// Every name the changes need, the urgent changes' first, each once.
-function neededNamesOf({ fixFirst, canWait }: Ranked, scheme: VersionScheme): readonly string[] {
-  return [...new Set([...registryNames(fixFirst, scheme), ...registryNames(canWait, scheme)])];
-}
-
-// The review of ranked actions: their changes, and what the scan checked and skipped. An empty `releases` means
-// the registry couldn't be read, so every nested action a refresh does not fix is a package change. `maxRegistryNames`
-// is the cap the registry was asked under: a change that names its package only because of it is counted.
-export function reportOf(
-  ranked: Ranked,
-  packagesChecked: number,
-  skipped: readonly Skipped[],
-  scheme: VersionScheme,
-  releases: Releases,
-  maxRegistryNames: number,
-): ScanReport {
-  const { fixFirst, canWait } = ranked;
-  const pastCap = Object.freeze(neededNamesOf(ranked, scheme).slice(maxRegistryNames));
-  return ScanReport.of({
-    fixFirst,
-    canWait,
-    changes: planChanges(fixFirst, Urgency.FixFirst, releases, scheme, pastCap),
-    canWaitChanges: planChanges(canWait, Urgency.CanWait, releases, scheme, pastCap),
-    packagesChecked,
-    skipped,
-    maxRegistryNames,
-  });
+  return rankedOf(
+    groupByInstalledVersion(findings)
+      .map((group) => toAction(group, scheme))
+      .sort(byRank(scheme)),
+  );
 }
 
 // Ranks the findings and reviews them at once, for a caller that has the releases up front, under the default cap. An

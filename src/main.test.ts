@@ -5,7 +5,7 @@ import { once } from "node:events";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { NO_SCAN_HAS_THIS_ID } from "../test/application-support.ts";
+import { NO_SCAN_HAS_THIS_ID } from "../test/application-fakes.ts";
 import { LISTEN_HOST } from "./adapters/inbound/http/server.ts";
 import type { Environment } from "./config.ts";
 

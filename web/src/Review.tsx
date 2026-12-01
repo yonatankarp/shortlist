@@ -1,6 +1,7 @@
 import type { ChangeView, ReportView, ScanView, SkippedGroupView } from "../../src/adapters/inbound/http/present.ts";
 import type { ReactNode } from "react";
-import { ChangeRows, Commands, Packages } from "./Changes.tsx";
+import { ChangeRows, Packages } from "./Changes.tsx";
+import { Commands } from "./Commands.tsx";
 import { ReviewBand } from "./ReviewBand.tsx";
 import { Disclosure, Seal, Warn } from "./ui.tsx";
 

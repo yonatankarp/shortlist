@@ -3,8 +3,7 @@
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import { AffectedRange, Finding, type Hop } from "../src/domain/finding.ts";
 import { type DependencyRanges, type Change, type Release, Releases } from "../src/domain/change.ts";
-import { Dependency } from "../src/domain/lockfile.ts";
-import { InvalidRepoRef, type RepoAddressScheme, RepoRef } from "../src/domain/repo-ref.ts";
+import { Dependency, LockfileContents, type Way } from "../src/domain/lockfile.ts";
 import { distinctAdvisoriesOf, RemediationAction } from "../src/domain/remediation-action.ts";
 import type { ScanReport } from "../src/domain/scan-report.ts";
 import { Severity } from "../src/domain/severity.ts";
@@ -103,16 +102,20 @@ export function actionFor(found: Finding): RemediationAction {
 export const line = ({ kind, name, from, to, items }: Change) =>
   `${kind} ${name ?? ""} ${from?.value ?? "-"} → ${to?.value ?? "-"}: ${items.map(({ action }) => action.name).join(", ")}`.replace("  ", " ");
 
-const EXAMPLE_HOST = "example.com";
+// What a test says of a dependency beyond its name and version: direct and runtime unless told otherwise.
+export type DependencySpec = {
+  readonly direct?: boolean;
+  readonly dev?: boolean;
+  readonly ways?: readonly Way[];
+  readonly wanted?: readonly string[];
+};
 
-// A host other than github.com, so a test can tell that the address scheme passed in is the one used: it reads and
-// writes "example.com/<owner>/<name>", and refuses any other address.
-export const EXAMPLE_ADDRESSES: RepoAddressScheme = Object.freeze<RepoAddressScheme>({
-  parse(input) {
-    const [host, owner = "", name = ""] = input.split("/");
-    if (host !== EXAMPLE_HOST) throw new InvalidRepoRef(`Only ${EXAMPLE_HOST} repositories.`);
-    return RepoRef.of(owner, name);
-  },
-  addressOf: ({ owner, name }) => `${EXAMPLE_HOST}/${owner}/${name}`,
-  example: `${EXAMPLE_HOST}/owner/name`,
-});
+// A dependency at a version, with no ways in and no declared ranges unless told otherwise.
+export function dependency(name: string, version: string, { direct = true, dev = false, ways = [], wanted = [] }: DependencySpec = {}): Dependency {
+  return Dependency.of({ name, version: v(version), direct, dev, ways, wanted });
+}
+
+// A lockfile that holds these dependencies and skipped nothing.
+export function lockfile(...dependencies: Dependency[]): LockfileContents {
+  return LockfileContents.of({ dependencies, skipped: [] });
+}
