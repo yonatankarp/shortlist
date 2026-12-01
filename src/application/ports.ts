@@ -1,6 +1,6 @@
 // The ports the use cases need, one per external capability. Adapters implement them; tests fake them.
 import type { DependencyAdvisories } from "../domain/advisory-record.ts";
-import type { Releases } from "../domain/change.ts";
+import type { Release, Releases } from "../domain/change.ts";
 import type { KnownExploited } from "../domain/known-exploited.ts";
 import type { Dependency, LockfileContents } from "../domain/lockfile.ts";
 import type { RepoRef } from "../domain/repo-ref.ts";
@@ -45,6 +45,15 @@ export interface ScanRepository {
   unfinished(repo: RepoRef): OpenScan | undefined;
   // Calls the listener with every Scan saved under this id from now on. Returns the way to stop.
   watch(id: string, listener: (scan: AnyScan) => void): () => void;
+}
+
+// Keeps the registry's releases per name between scans. Async, so a cache shared over the network fits. How long an
+// entry stays fresh and which entries are dropped are each cache's own business.
+export interface ReleaseCache {
+  // The name's releases while the cache holds them as fresh; none otherwise, and none when the cache cannot answer, so
+  // the registry is asked instead.
+  fresh(name: string): Promise<readonly Release[] | undefined>;
+  remember(name: string, releases: readonly Release[]): Promise<void>;
 }
 
 export interface IdGenerator {
