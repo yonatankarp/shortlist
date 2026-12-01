@@ -103,6 +103,13 @@ describe("gitHubAddressScheme.addressOf", () => {
   });
 });
 
+describe("gitHubAddressScheme.example", () => {
+  test("is the form of a repository URL, which parse reads", () => {
+    assert.equal(gitHubAddressScheme.example, "https://github.com/owner/name");
+    assertRef(gitHubAddressScheme.example, { owner: "owner", name: "name" });
+  });
+});
+
 describe("gitHubAddressScheme", () => {
   test("cannot be changed", () => {
     assert.ok(Object.isFrozen(gitHubAddressScheme));
