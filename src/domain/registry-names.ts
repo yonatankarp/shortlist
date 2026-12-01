@@ -1,7 +1,6 @@
-import { isRefresh } from "./change.ts";
 import { pathOf } from "./lockfile.ts";
 import type { Ranked } from "./ranked.ts";
-import type { RemediationAction } from "./remediation-action.ts";
+import { isRefresh, type RemediationAction } from "./remediation-action.ts";
 import type { VersionScheme } from "./version-scheme.ts";
 
 // A scan asks the registry for at most this many names unless the server is set otherwise.

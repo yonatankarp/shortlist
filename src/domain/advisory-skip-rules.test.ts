@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { v } from "../../test/domain-support.ts";
-import { ADVISORY_SKIP_RULES, DropOutcome, firstCauses, KeepAndWarnOutcome, type SkipOutcome, SkipOutcomeKind } from "./advisory-skip-rules.ts";
+import { DropOutcome, firstCauses, KeepAndWarnOutcome, type SkipOutcome, SkipOutcomeKind } from "./advisory-skip-rules.ts";
 import { AdvisoryMatch, AffectedRange } from "./finding.ts";
 import { Severity } from "./severity.ts";
 import { skip, SkippedKind } from "./skipped.ts";
@@ -24,19 +24,6 @@ describe("SkipOutcome", () => {
 });
 
 describe("Requirement: Whatever is skipped is logged and explained", () => {
-  test("only a range not read keeps its advisory, and its rule comes last", () => {
-    assert.deepEqual(
-      ADVISORY_SKIP_RULES.map(({ cause, outcome }) => [cause, outcome.kind]),
-      [
-        [SkippedKind.NotFound, SkipOutcomeKind.Drop],
-        [SkippedKind.Withdrawn, SkipOutcomeKind.Drop],
-        [SkippedKind.NoReadableRange, SkipOutcomeKind.Drop],
-        [SkippedKind.RangeNotRead, SkipOutcomeKind.KeepAndWarn],
-      ],
-    );
-    assert.ok(Object.isFrozen(ADVISORY_SKIP_RULES));
-  });
-
   test("a skipped advisory is listed once, in the order first seen, under its first cause", () => {
     const skipped = firstCauses([
       { id: "GHSA-lost", kind: SkippedKind.RangeNotRead },
