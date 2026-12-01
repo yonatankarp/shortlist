@@ -2,6 +2,7 @@
 // model, so no request leaves the machine.
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { gitHubAddressScheme } from "../src/adapters/inbound/github-address.ts";
 import { buildServer } from "../src/adapters/inbound/http/server.ts";
 import { GITHUB_TIMEOUT_MS, GitHubLockfileSource } from "../src/adapters/outbound/github/lockfile-source.ts";
 import { InMemoryReleaseCache } from "../src/adapters/outbound/in-memory/release-cache.ts";
@@ -104,7 +105,7 @@ describe("a scan of a repository, end to end", () => {
       maxRegistryNames: MAX_REGISTRY_NAMES,
       summaryLimits: SUMMARY_LIMITS,
     });
-    const app = buildServer({ service: new ScanService({ scans, runner, ids: uuidV7Ids }), logger });
+    const app = buildServer({ service: new ScanService({ scans, runner, ids: uuidV7Ids }), logger, addresses: gitHubAddressScheme });
 
     const started = await app.inject({ method: "POST", url: "/api/scans", payload: { url: "https://github.com/acme/shop" } });
     assert.equal(started.statusCode, 202);
