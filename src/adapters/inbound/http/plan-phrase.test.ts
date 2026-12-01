@@ -1,8 +1,11 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { finding, fixedIn, malicious } from "../../../../test/domain-support.ts";
+import { actionFor, finding, fixedIn, malicious, v } from "../../../../test/domain-support.ts";
 import { bsonUnderMongodb, MONGODB_RELEASES, nested, release, type ReleaseList, reportOf } from "../../../../test/presenter-support.ts";
 import { AffectedRange, type Finding } from "../../../domain/finding.ts";
+import { UpdateChange, Urgency } from "../../../domain/change.ts";
+import { ScanReport } from "../../../domain/scan-report.ts";
+import { npmVersionScheme } from "../../outbound/npm/version-scheme.ts";
 import { Severity } from "../../../domain/severity.ts";
 import { planText } from "./plan-phrase.ts";
 
@@ -71,6 +74,14 @@ describe("Requirement: The plan", () => {
     const braces = nested("braces", "2.3.2", "3.0.3", [["forever", "braces"]], ["^2.3.1"]);
     const both = new Map([...releases, ["forever", [release("1.0.0", { nconf: "^0.10.0", braces: "^2.3.1" })]], ["braces", [release("2.3.2"), release("3.0.3")]]]);
     assert.equal(planOfFindings([nconf, braces], both).at(-1), "Blocked: override braces and nconf until their parents ship a fix.");
+  });
+
+  test("an update whose direct dependency has no version in the lockfile names no version it crosses from", () => {
+    const action = actionFor(finding({ name: "express", version: "4.0.0", ranges: fixedIn("5.0.0") }));
+    const fields = { key: "update express", name: "express", to: v("5.0.0"), items: [{ action, paths: [] }] };
+    const update = UpdateChange.of(fields, npmVersionScheme, Urgency.FixFirst);
+    const report = ScanReport.of({ fixFirst: [action], canWait: [], changes: [update], canWaitChanges: [], packagesChecked: 10, skipped: [], maxRegistryNames: 150 });
+    assert.equal(planText(report)[1], "Needs work: express →5 crosses a major version.");
   });
 
   test("two packages with no fix are named together", () => {
