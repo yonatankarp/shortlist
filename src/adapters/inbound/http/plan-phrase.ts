@@ -112,8 +112,11 @@ function quickWinsText({ refreshed, dropIns }: QuickWinsLine): string {
   return `Quick wins: ${parts.filter(Boolean).join("; ")}.`;
 }
 
+// A version's major, or nothing when the lockfile gives no version, so the line never says "undefined".
+const majorOrNothing = (version: SemverVersion | undefined): string => (version ? majorOf(version) : "");
+
 function needsWorkText({ changes }: NeedsWorkLine): string {
-  const names = changes.map(({ name, from, to }) => `${name} ${from && majorOf(from)}→${to && majorOf(to)}`);
+  const names = changes.map(({ name, from, to }) => `${name} ${majorOrNothing(from)}→${majorOrNothing(to)}`);
   return `Needs work: ${listed(names)} ${names.length === 1 ? "crosses" : "cross"} a major version.`;
 }
 
