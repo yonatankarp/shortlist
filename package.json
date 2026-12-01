@@ -14,7 +14,7 @@
     "mock:scenarios": "node test/mock-scenarios.ts",
     "test": "node --test \"src/**/*.test.ts\" \"test/**/*.test.ts\" && vitest run --root web",
     "typecheck": "tsc && tsc -p src/domain && tsc -p web",
-    "check": "npm run typecheck && npm test"
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {
     "@testing-library/dom": "10.4.2",
