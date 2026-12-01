@@ -113,6 +113,8 @@ export class FakeSummarizer implements Summarizer {
 // The ids SequentialIds hands out, in order.
 const idOf = (count: number): string => `019a6c2e-7c1f-7e3a-9b1d-${count.toString(16).padStart(12, "0")}`;
 export const FIRST_ID = idOf(1);
+// An id no test's scan has.
+export const NO_SCAN_HAS_THIS_ID = "019a6c2e-7c1f-7e3a-9b1d-0000000000ff";
 
 export class SequentialIds implements IdGenerator {
   #count = 0;
@@ -165,6 +167,7 @@ export class FakeScanRepository implements ScanRepository {
 }
 
 export type Setup = {
+  scans?: FakeScanRepository;
   lockfiles?: LockfileSource;
   advisories?: AdvisorySource;
   catalog?: ExploitedCatalog;
@@ -178,6 +181,7 @@ export type Setup = {
 export type Harness = { readonly service: ScanService; readonly scans: FakeScanRepository; readonly logger: RecordingLogger };
 
 export function setup({
+  scans = new FakeScanRepository(),
   lockfiles = new FakeLockfileSource(lockfile()),
   advisories = new FakeAdvisorySource(),
   catalog = new FakeCatalog(),
@@ -186,7 +190,6 @@ export function setup({
   maxRegistryNames = MAX_REGISTRY_NAMES,
   summaryLimits = SUMMARY_LIMITS,
 }: Setup = {}): Harness {
-  const scans = new FakeScanRepository();
   const logger = new RecordingLogger();
   const runner = new ScanRunner({ scans, lockfiles, advisories, catalog, registry, summarizer, scheme: npmVersionScheme, logger, maxRegistryNames, summaryLimits });
   const service = new ScanService({ scans, runner, ids: new SequentialIds() });
