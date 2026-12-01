@@ -115,6 +115,27 @@ input {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
+
+/* Frame: a slim bar, a band that carries the screen's heading, and a wide work area. */
+.wrap {
+  width: 100%;
+  max-width: 1184px;
+  margin: 0 auto;
+  padding: 0 var(--s4);
+}
+.band {
+  background: var(--cell);
+  border-bottom: 0.5px solid var(--sep);
+}
+.band .wrap {
+  padding-top: 20px;
+  padding-bottom: 20px;
+}
+.eyebrow {
+  font-size: 14px;
+  color: var(--label-2);
+  margin-bottom: 4px;
+}
 h1 {
   font-size: 28px;
   line-height: 1.25;
@@ -313,6 +334,127 @@ h1 {
   font-weight: 500;
 }
 
+/* Review band: the verdict, then the proportion bar and its legend. */
+.context {
+  margin-top: 4px;
+  color: var(--label-2);
+  font-size: 15px;
+}
+.context span {
+  white-space: nowrap; /* a part wraps whole, so "drop-in" never breaks at its hyphen */
+}
+.note {
+  margin-top: 4px;
+  color: var(--label-2);
+  font-size: 15px;
+}
+.sumbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.sumbox .chev {
+  color: var(--accent);
+}
+.badge {
+  margin-left: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  border: 0.5px solid var(--sep);
+  color: var(--label-2);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 19px;
+}
+.sumtext {
+  margin-top: var(--s1);
+  max-width: 40em;
+  color: var(--label-2);
+  font-size: 15px;
+  line-height: 1.55;
+}
+/* The plan: a few short lines, each a bullet. */
+.plan {
+  display: grid;
+  gap: 4px;
+  padding-left: 1.2em;
+  list-style: disc;
+  color: var(--label);
+}
+.plan code,
+.start code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: var(--fill);
+  font: 13px ui-monospace, monospace;
+}
+/* Colour for meaning only: urgent in the critical tone, can wait in the neutral grey, skipped faint and outlined. */
+.split {
+  margin-top: var(--s2);
+}
+.track {
+  display: flex;
+  gap: 2px;
+  height: 8px;
+}
+.track i {
+  flex-basis: 0;
+  border-radius: 2px;
+}
+[data-part="remove"] {
+  --swatch: var(--remove);
+}
+[data-part="urgent"] {
+  --swatch: var(--sev-critical);
+}
+[data-part="can-wait"] {
+  --swatch: var(--sev-low);
+}
+.track i,
+.legend span::before {
+  background: var(--swatch, var(--fill));
+  box-shadow: inset 0 0 0 1px var(--swatch, var(--label-3));
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px var(--s3);
+  margin-top: var(--s1);
+  font-size: 14px;
+  color: var(--label-2);
+}
+.legend span::before {
+  content: "";
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: -1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+.legend b {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.legend [data-part="remove"],
+.legend [data-part="urgent"] {
+  color: var(--label);
+  font-weight: 600;
+}
+.legend [data-part="remove"] b,
+.legend [data-part="urgent"] b {
+  font-weight: 600;
+}
+
 /* The end of a scan: a check (finished) or an X in a calm grey circle (failed) that draws itself once. */
 .seal {
   width: 44px;
@@ -370,6 +512,11 @@ h1 {
 
 /* Phone: one column, rows on one line, the short chip in place of the long one. */
 @media (max-width: 600px) {
+  /* Sides only: each screen keeps its own top and bottom padding. */
+  .wrap {
+    padding-left: var(--s2);
+    padding-right: var(--s2);
+  }
   h1 {
     font-size: 22px;
   }
