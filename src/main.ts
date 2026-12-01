@@ -6,7 +6,7 @@ import { GitHubLockfileSource } from "./adapters/outbound/github/lockfile-source
 import { InMemoryReleaseCache } from "./adapters/outbound/in-memory/release-cache.ts";
 import { InMemoryScanRepository } from "./adapters/outbound/in-memory/scan-repository.ts";
 import { KevCatalog } from "./adapters/outbound/kev/exploited-catalog.ts";
-import { ChatCompletionsSummarizer } from "./adapters/outbound/llm/chat-completions.ts";
+import { ChatCompletionsSummarizer, readSummaryPrompt } from "./adapters/outbound/llm/chat-completions.ts";
 import { PACKAGE_LOCK, readPackageLock } from "./adapters/outbound/npm/package-lock.ts";
 import { NpmRegistry } from "./adapters/outbound/npm/registry.ts";
 import { npmVersionScheme } from "./adapters/outbound/npm/version-scheme.ts";
@@ -49,10 +49,16 @@ function registryOf({ limits }: Settings, logger: Logger): NpmRegistry {
   });
 }
 
-// No model without LLM_MODEL: the plan keeps its own words.
+// No model without LLM_MODEL: the plan keeps its own words. With one, the summary prompt is read here, once.
 function summarizerOf({ model, limits, summaryLimits }: Settings): ChatCompletionsSummarizer | undefined {
   if (!model) return undefined;
-  return new ChatCompletionsSummarizer({ fetch, ...model, timeoutMs: limits.llmTimeoutMs, limits: summaryLimits });
+  return new ChatCompletionsSummarizer({
+    fetch,
+    ...model,
+    prompt: readSummaryPrompt(),
+    timeoutMs: limits.llmTimeoutMs,
+    limits: summaryLimits,
+  });
 }
 
 function runnerOf(settings: Settings, scans: ScanRepository, logger: Logger): ScanRunner {
