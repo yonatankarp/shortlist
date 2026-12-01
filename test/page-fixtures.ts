@@ -54,6 +54,9 @@ export function failed(reason: string, { stepIndex = 0, ...options }: FailedOpti
   return { ...presentScan(open.fail(UnexpectedFailure.of())), reason };
 }
 
+// A failure reason as the server words it, for the run screen's tests.
+export const OSV_DOWN = "OSV.dev is unavailable right now. Try again in a few minutes.";
+
 type CompletedOptions = Options & {
   readonly skipped?: readonly Skipped[];
   readonly modelLines?: readonly string[];
