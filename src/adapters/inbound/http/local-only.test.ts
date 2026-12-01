@@ -1,21 +1,13 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import Fastify from "fastify";
-import { setup } from "../../../../test/application-support.ts";
-import { type App, withHost } from "../../../../test/server-support.ts";
-import { gitHubAddressScheme } from "../github-address.ts";
-import { errorAnswers } from "./error-answers.ts";
+import { type App, scanApi, withHost } from "../../../../test/server-support.ts";
 import { localOnly } from "./local-only.ts";
-import { scanRoutes } from "./scan-routes.ts";
 import { LISTEN_HOST } from "./server.ts";
 
-// The host guard in front of the scan API, with the error answers that word what the API answers.
+// The host guard in front of the scan API.
 function guarded(listenHost: string = LISTEN_HOST): App {
-  const { service, logger } = setup();
-  const app = Fastify();
-  errorAnswers(app, logger, gitHubAddressScheme);
+  const { app } = scanApi();
   localOnly(app, listenHost);
-  scanRoutes(app, service, gitHubAddressScheme);
   return app;
 }
 
