@@ -12,9 +12,11 @@ import { ScanId } from "../src/domain/scan-id.ts";
 import { Severity } from "../src/domain/severity.ts";
 import type { Skipped } from "../src/domain/skipped.ts";
 import { Summary, SUMMARY_LIMITS } from "../src/domain/summary.ts";
-import { finding, fixedIn, malicious } from "./domain-support.ts";
+import { finding, type FindingSpec, fixedIn, malicious, way } from "./domain-support.ts";
 
 export { AffectedRange, type Finding } from "../src/domain/finding.ts";
+export { Severity } from "../src/domain/severity.ts";
+export { skip, SkippedKind } from "../src/domain/skipped.ts";
 export { finding, type FindingSpec, fixedIn, malicious, registry, way } from "./domain-support.ts";
 
 // How many packages every completed scan checked, as its clean headline counts them.
@@ -72,8 +74,19 @@ export function completed(
 // An urgent finding: critical, in a direct runtime dependency, fixed in 1.0.1.
 export const critical = (name: string): Finding => finding({ name, severity: Severity.Critical, ranges: fixedIn("1.0.1") });
 
+// The first `count` of seven urgent findings, which rank by name: alpha first.
+const URGENT_NAMES = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot", "golf"];
+export const urgent = (count: number): Finding[] => URGENT_NAMES.slice(0, count).map(critical);
+
+// A finding that can wait: moderate, in a direct runtime dependency, fixed in 2.0.1.
+export const moderate = (name: string): Finding => finding({ name, severity: Severity.Moderate, ranges: fixedIn("2.0.1") });
+
 // A malicious package as OSV.dev lists one, its advisory named by `id`.
 export const maliciousPackage = (name: string, id = `MAL-${name}`): Finding => malicious({ name, version: "5.6.1", id, summary: `Malicious code in ${name}` });
+
+// A nested package a refresh fixes: its parent's range already allows the target.
+export const refreshable = (name: string, spec: FindingSpec = {}): Finding =>
+  finding({ name, version: "1.2.9", direct: false, ways: [way("nodemon@1.19.4 ^1.19.0", `${name}@1.2.9 ^1.2.7`)], wanted: ["^1.2.7"], ranges: fixedIn("1.2.11"), ...spec });
 
 // The report of a completed scan, for a test of one part of the review.
 export function reviewed(findings: readonly Finding[], options: CompletedOptions = {}): ReportView {
