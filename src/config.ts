@@ -9,12 +9,8 @@ import {
   type ChatCompletionsConfig,
   chatCompletionsConfig,
 } from "./adapters/outbound/llm/chat-completions.ts";
-import {
-  REGISTRY_AT_ONCE,
-  REGISTRY_CACHE_MS,
-  REGISTRY_CACHE_NAMES,
-  REGISTRY_TIMEOUT_MS,
-} from "./adapters/outbound/npm/registry.ts";
+import { REGISTRY_CACHE_MS, REGISTRY_CACHE_NAMES } from "./adapters/outbound/in-memory/release-cache.ts";
+import { REGISTRY_AT_ONCE, REGISTRY_TIMEOUT_MS } from "./adapters/outbound/npm/registry.ts";
 import { DETAILS_AT_ONCE, OSV_TIMEOUT_MS } from "./adapters/outbound/osv/advisory-source.ts";
 import { MAX_REGISTRY_NAMES } from "./domain/prioritize.ts";
 import { SUMMARY_LIMITS, type SummaryLimits } from "./domain/summary.ts";
