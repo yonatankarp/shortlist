@@ -87,7 +87,7 @@ flowchart TD
 - Green is the domain: the rules, which import nothing from the other layers.
 - `App` is the page in `web/`. It imports only types, and only from the HTTP adapter.
 - `buildServer` is the HTTP adapter. `ScanService` and `ScanRunner` are the application: the use cases, which reach the outside only through the ports in `ports.ts`.
-- `buildServer` reads a pasted repository URL, and writes each repository's address back, with the `RepoAddressScheme` it is given. `main.ts` gives it `gitHubAddressScheme`; a scheme for another host would replace it without a change to the server.
+- Shortlist reads GitHub only today. `buildServer` reads a pasted repository URL, and writes each repository's address back, with the `RepoAddressScheme` it is given, and `main.ts` gives it `gitHubAddressScheme`. Another host needs its own `RepoAddressScheme`, and its own `LockfileSource` in place of `GitHubLockfileSource`.
 - `main.ts`, the composition root, is the only place adapters are wired to the use cases.
 
 ### Where a scan's data comes from
