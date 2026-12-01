@@ -6,33 +6,24 @@ import type { FastifyInstance } from "fastify";
 import {
   ended,
   FakeAdvisorySource,
-  FakeCatalog,
   FakeLockfileSource,
-  FakeRegistry,
+  FakeScanRepository,
   FIRST_ID,
   type Harness,
   lockfile,
-  RecordingLogger,
-  SequentialIds,
+  NO_SCAN_HAS_THIS_ID,
   type Setup,
   setup,
   until,
 } from "../../../../test/application-support.ts";
 import { statesOf } from "../../../../test/http-support.ts";
-import type { ScanRepository } from "../../../application/ports.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
 import { NoLockfileFailure } from "../../../domain/failure.ts";
 import type { LockfileContents } from "../../../domain/lockfile.ts";
-import { MAX_REGISTRY_NAMES } from "../../../domain/prioritize.ts";
-import { SUMMARY_LIMITS } from "../../../domain/summary.ts";
-import { ScanRunner } from "../../../application/scan-runner.ts";
-import { ScanService } from "../../../application/scan-service.ts";
 import { ScanKind, ScanStep } from "../../../domain/scan.ts";
-import { npmVersionScheme } from "../../outbound/npm/version-scheme.ts";
 import { buildServer } from "./server.ts";
 
 const EXPRESS_URL = "https://github.com/expressjs/express";
-const NO_SCAN_HAS_THIS_ID = "019a6c2e-7c1f-7e3a-9b1d-0000000000ff";
 const URL_REQUIRED = 'A repository URL is required, at most 2,048 characters: send {"url": "https://github.com/owner/name"}.';
 
 // A real socket closes on its own time, so a test of one waits on the clock: polling this often, up to this long.
@@ -53,6 +44,13 @@ const read = (app: App, id: string) => app.inject({ method: "GET", url: `/api/sc
 const events = (app: App, id: string) => app.inject({ method: "GET", url: `/api/scans/${id}/events` });
 
 const noLockfile = () => Promise.reject(new ScanFailure(NoLockfileFailure.of()));
+
+// A repository that cannot save, as a full disk would make it.
+class BrokenScans extends FakeScanRepository {
+  override save(): void {
+    throw new Error("disk full at /var/secret");
+  }
+}
 
 async function startedId(app: App): Promise<string> {
   return (await start(app)).json().id;
@@ -194,28 +192,8 @@ describe("Requirement: Every error answers with a message", () => {
   });
 
   test("an unexpected error answers 500 with a generic message and is logged on the server", async () => {
-    const broken: ScanRepository = {
-      save() {
-        throw new Error("disk full at /var/secret");
-      },
-      get: () => undefined,
-      unfinished: () => undefined,
-      watch: () => () => undefined,
-    };
-    const logger = new RecordingLogger();
-    const runner = new ScanRunner({
-      scans: broken,
-      lockfiles: new FakeLockfileSource(lockfile()),
-      advisories: new FakeAdvisorySource(),
-      catalog: new FakeCatalog(),
-      registry: new FakeRegistry(),
-      scheme: npmVersionScheme,
-      logger,
-      maxRegistryNames: MAX_REGISTRY_NAMES,
-      summaryLimits: SUMMARY_LIMITS,
-    });
-    const service = new ScanService({ scans: broken, runner, ids: new SequentialIds() });
-    const response = await start(buildServer({ service, logger }));
+    const { app, logger } = api({ scans: new BrokenScans() });
+    const response = await start(app);
     assert.equal(response.statusCode, 500);
     assert.deepEqual(Object.keys(response.json()), ["message"]);
     assert.ok(!response.body.includes("secret"));

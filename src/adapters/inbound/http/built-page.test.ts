@@ -4,13 +4,12 @@ import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
-import { setup } from "../../../../test/application-support.ts";
+import { NO_SCAN_HAS_THIS_ID, setup } from "../../../../test/application-support.ts";
 import { type BuiltPage, readBuiltPage } from "./built-page.ts";
 import { buildServer } from "./server.ts";
 
 const INDEX = "<!doctype html><title>Shortlist</title>";
 const SCRIPT = "console.log('page');";
-const SCAN_ID = "019a6c2e-7c1f-7e3a-9b1d-0000000000ff";
 
 // A build folder as `vite build` leaves it, in a temporary directory.
 function builtPage(): string {
@@ -29,7 +28,7 @@ function server(page: BuiltPage | undefined): FastifyInstance {
 describe("the built page", () => {
   test("is served at each of its own addresses, and its hashed assets are kept for good", async () => {
     const app = server(readBuiltPage(builtPage()));
-    for (const url of ["/", `/scans/${SCAN_ID}`]) {
+    for (const url of ["/", `/scans/${NO_SCAN_HAS_THIS_ID}`]) {
       const page = await app.inject({ method: "GET", url });
       assert.equal(page.statusCode, 200, url);
       assert.equal(page.headers["content-type"], "text/html; charset=utf-8");
@@ -52,7 +51,7 @@ describe("the built page", () => {
 
   test("only its built files are served, at their exact paths", async () => {
     const app = server(readBuiltPage(builtPage()));
-    for (const url of ["/assets/../package.json", "/assets/missing.js", "/assets/..%2f..%2fpackage.json", `/scans/${SCAN_ID}/more`]) {
+    for (const url of ["/assets/../package.json", "/assets/missing.js", "/assets/..%2f..%2fpackage.json", `/scans/${NO_SCAN_HAS_THIS_ID}/more`]) {
       const response = await app.inject({ method: "GET", url });
       assert.equal(response.statusCode, 404, url);
       assert.deepEqual(response.json(), { message: "Not found." });
@@ -63,7 +62,7 @@ describe("the built page", () => {
     assert.equal(readBuiltPage(mkdtempSync(join(tmpdir(), "no-build-"))), undefined);
     assert.equal(readBuiltPage(join(tmpdir(), "no-such-folder-for-this-page")), undefined);
     const app = server(undefined);
-    for (const url of ["/", `/scans/${SCAN_ID}`]) assert.equal((await app.inject({ method: "GET", url })).statusCode, 404, url);
+    for (const url of ["/", `/scans/${NO_SCAN_HAS_THIS_ID}`]) assert.equal((await app.inject({ method: "GET", url })).statusCode, 404, url);
     const started = await app.inject({ method: "POST", url: "/api/scans", payload: { url: "https://github.com/expressjs/express" } });
     assert.equal(started.statusCode, 202);
   });

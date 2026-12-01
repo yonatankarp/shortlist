@@ -72,7 +72,12 @@ const HASHED_FILES = "/assets/"; // Vite puts a content hash in every name under
 const HASHED = "public, max-age=31536000, immutable";
 const NO_CACHE = "no-cache";
 
-const event = (scan: AnyScan): string => `data: ${JSON.stringify(presentScan(scan))}\n\n`;
+// A server-sent event: a data line, then the blank line that ends it.
+const EVENT_STREAM = "text/event-stream";
+const DATA_FIELD = "data: ";
+const EVENT_END = "\n\n";
+
+const event = (scan: AnyScan): string => `${DATA_FIELD}${JSON.stringify(presentScan(scan))}${EVENT_END}`;
 
 type ServerOptions = {
   readonly service: ScanService;
@@ -162,7 +167,7 @@ function scanEventsRoute(app: FastifyInstance, service: ScanService): void {
     const current = service.get(id);
     reply.hijack();
     const stream = reply.raw;
-    stream.writeHead(Status.Ok, { "content-type": "text/event-stream", "cache-control": NO_CACHE });
+    stream.writeHead(Status.Ok, { "content-type": EVENT_STREAM, "cache-control": NO_CACHE });
     stream.write(event(current));
     if (current.ended) return void stream.end();
     const stop = service.watch(id, (scan) => {
