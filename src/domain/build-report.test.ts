@@ -1,15 +1,14 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
-import { finding, fixedIn, way } from "../../test/domain-support.ts";
-import { bsonViaMongodb } from "../../test/domain-fixtures.ts";
+import { bsonViaMongodb, qsViaExpress } from "../../test/domain-fixtures.ts";
 import { reportOf } from "./build-report.ts";
 import { Releases } from "./change.ts";
 import { rankActions } from "./prioritize.ts";
-import { Severity } from "./severity.ts";
 import { skip, SkippedKind } from "./skipped.ts";
 
-const QS = finding({ name: "qs", version: "6.5.2", severity: Severity.Moderate, direct: false, ways: [way("express@4.0.0 ^4.0.0", "qs@6.5.2 6.5.2")], wanted: ["6.5.2"], ranges: fixedIn("6.5.3") });
+// qs comes in through express and can wait; bson comes in through mongodb and mongodb-core, and is Fix first.
+const QS = qsViaExpress();
 
 describe("Requirement: Registry lookups are bounded", () => {
   test("the review keeps its cap, and counts the changes that name the package itself because their names fell past it", () => {
