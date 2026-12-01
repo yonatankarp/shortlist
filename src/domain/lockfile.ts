@@ -1,6 +1,7 @@
 import { type Hop, packageKey } from "./finding.ts";
 import type { Skipped } from "./skipped.ts";
-import { compareText, type SemverVersion } from "./version-scheme.ts";
+import { compareText } from "./compare-text.ts";
+import type { SemverVersion } from "./version-scheme.ts";
 
 type LockfileContentsOf = { readonly dependencies: readonly Dependency[]; readonly skipped: readonly Skipped[] };
 

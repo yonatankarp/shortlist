@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { actionFor, finding } from "../../test/domain-support.ts";
 import { bsonViaMongodb } from "../../test/domain-fixtures.ts";
-import { planChanges, Urgency, Releases } from "./change.ts";
+import { Urgency, Releases } from "./change.ts";
+import { planChanges } from "./plan-changes.ts";
 import type { RemediationAction } from "./remediation-action.ts";
 import { ScanReport } from "./scan-report.ts";
 

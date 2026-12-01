@@ -13,7 +13,8 @@ import type { ScanView } from "../src/adapters/inbound/http/present.ts";
 import { scanRoutes } from "../src/adapters/inbound/http/scan-routes.ts";
 import { LISTEN_HOST } from "../src/adapters/inbound/http/server.ts";
 import type { RepoAddressScheme } from "../src/domain/repo-ref.ts";
-import { type Harness, NO_SCAN_HAS_THIS_ID, type Setup, setup } from "./application-support.ts";
+import { NO_SCAN_HAS_THIS_ID } from "./application-fakes.ts";
+import { type Harness, type Setup, setup } from "./application-support.ts";
 
 export const EXPRESS_URL = "https://github.com/expressjs/express";
 
