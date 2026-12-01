@@ -19,14 +19,14 @@ import {
 import { lockfile } from "./domain-support.ts";
 
 export type Setup = {
-  scans?: FakeScanRepository;
-  lockfiles?: LockfileSource;
-  advisories?: AdvisorySource;
-  catalog?: ExploitedCatalog;
-  registry?: PackageRegistry;
-  summarizer?: Summarizer;
-  maxRegistryNames?: number;
-  summaryLimits?: SummaryLimits;
+  readonly scans?: FakeScanRepository;
+  readonly lockfiles?: LockfileSource;
+  readonly advisories?: AdvisorySource;
+  readonly catalog?: ExploitedCatalog;
+  readonly registry?: PackageRegistry;
+  readonly summarizer?: Summarizer;
+  readonly maxRegistryNames?: number;
+  readonly summaryLimits?: SummaryLimits;
 };
 
 // What setup wires: the use cases over the fake repository, and the logger they write to.
