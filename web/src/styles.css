@@ -1,0 +1,195 @@
+/* Semantic tokens, light and dark from the OS. Text tokens keep 4.5:1 on the surfaces they sit on. */
+:root {
+  color-scheme: light dark;
+  --bg-grouped: #f2f2f7; /* page behind grouped lists */
+  --cell: #ffffff; /* a row, card or band */
+  --fill: rgba(118, 118, 128, 0.12); /* chips, quiet buttons */
+  --label: #1c1c1e;
+  --label-2: #5c5c61;
+  --label-3: #6e6e73; /* upcoming steps and hints: muted, still AA */
+  --sep: rgba(60, 60, 67, 0.18);
+  --accent: #0a66d8; /* links and quiet buttons */
+  --accent-fill: #0a66d8; /* primary buttons, white text */
+  --on-accent: #ffffff;
+  --sev-critical: #ff3b30;
+  --sev-high: #ff9500;
+  --sev-moderate: #ffcc00;
+  --sev-low: #8e8e93;
+  --ok: #248a3d;
+  --danger-text: #c4001a;
+  --danger-tint: rgba(255, 59, 48, 0.07);
+  --danger-line: rgba(255, 59, 48, 0.28);
+  --high-text: #9a4a00;
+  --high-tint: rgba(255, 149, 0, 0.12);
+  --ok-text: #1f7a37; /* drop-in: AA on its tint and on the page */
+  --ok-tint: rgba(52, 199, 89, 0.12);
+  --remove: #c4001a; /* white text on it is AA in both themes */
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.02);
+  --s1: 8px;
+  --s2: 16px;
+  --s3: 24px;
+  --s4: 32px;
+  --s5: 40px;
+  --s8: 64px;
+  --r-s: 8px;
+  --r-m: 12px;
+  --r-l: 16px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg-grouped: #000000;
+    --cell: #1c1c1e;
+    --fill: rgba(118, 118, 128, 0.24);
+    --label: #f5f5f7;
+    --label-2: #a1a1a6;
+    --label-3: #8e8e93;
+    --sep: rgba(84, 84, 88, 0.65);
+    --accent: #4c9bff;
+    --accent-fill: #0a6cd6;
+    --sev-critical: #ff453a;
+    --sev-high: #ff9f0a;
+    --sev-moderate: #ffd60a;
+    --sev-low: #98989d;
+    --ok: #30a14e;
+    --danger-text: #ff7a72;
+    --danger-tint: rgba(255, 69, 58, 0.12);
+    --danger-line: rgba(255, 69, 58, 0.35);
+    --high-text: #ffb340;
+    --high-tint: rgba(255, 159, 10, 0.14);
+    --ok-text: #4cd36b;
+    --ok-tint: rgba(48, 209, 88, 0.16);
+    --shadow: none;
+  }
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg-grouped);
+  color: var(--label);
+  font: 16px/1.5 system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+h1,
+h2,
+h3,
+p,
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+}
+ul,
+ol {
+  list-style: none;
+}
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+:focus {
+  outline: none;
+}
+:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  outline-offset: 2px;
+}
+/* A heading focused by script after a navigation is not a control: no ring, even after keyboard input. */
+[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+.icon {
+  width: 1em;
+  height: 1em;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+h1 {
+  font-size: 28px;
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+/* Disclosures */
+.chev {
+  color: var(--label-3);
+  font-size: 14px;
+  transition: transform 0.2s;
+}
+[aria-expanded="true"] > .chev {
+  transform: rotate(90deg);
+}
+
+/* The end of a scan: a check (finished) or an X in a calm grey circle (failed) that draws itself once. */
+.seal {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+  animation: pop 0.3s ease-out both;
+}
+.seal.ok {
+  background: var(--ok);
+}
+.seal.fail {
+  background: var(--fill);
+  color: var(--sev-critical);
+}
+.seal svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.seal path {
+  stroke-dasharray: 30;
+  stroke-dashoffset: 30;
+  animation: draw 0.45s 0.15s ease-out forwards;
+}
+@keyframes draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+@keyframes pop {
+  from {
+    transform: scale(0.6);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seal,
+  .seal path {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+  .chev {
+    transition: none;
+  }
+}
+
+/* Phone: one column, rows on one line, the short chip in place of the long one. */
+@media (max-width: 600px) {
+  h1 {
+    font-size: 22px;
+  }
+}

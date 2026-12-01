@@ -1,0 +1,13 @@
+{
+  // The page runs in the browser: DOM types and Vite's client types, no Node globals.
+  // vite.config.ts runs in Node, so the root config type-checks it.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "lib": ["es2024", "dom", "dom.iterable"],
+    "types": ["vite/client"]
+  },
+  "include": ["src"]
+}
