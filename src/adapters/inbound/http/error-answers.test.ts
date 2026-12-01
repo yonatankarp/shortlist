@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { FakeScanRepository, NO_SCAN_HAS_THIS_ID } from "../../../../test/application-support.ts";
-import { EXAMPLE_ADDRESSES } from "../../../../test/domain-support.ts";
+import { FakeScanRepository, NO_SCAN_HAS_THIS_ID } from "../../../../test/application-fakes.ts";
+import { EXAMPLE_ADDRESSES } from "../../../../test/example-addresses.ts";
 import { read, scanApi as api, start } from "../../../../test/server-support.ts";
 import { errorBody } from "./error-answers.ts";
 

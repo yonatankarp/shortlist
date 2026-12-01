@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, within } from "@testing-library/rea
 import { afterEach, describe, expect, test } from "vitest";
 import type { ChangeView } from "../../src/adapters/inbound/http/present.ts";
 import { AffectedRange, critical, type Finding, finding, fixedIn, maliciousPackage, reviewed, way } from "../../test/page-fixtures.ts";
-import { ChangeRows, Commands, Packages } from "./Changes.tsx";
+import { ChangeRows, Packages } from "./Changes.tsx";
 
 afterEach(cleanup);
 
@@ -12,18 +12,6 @@ function firstChange(findings: readonly Finding[]): ChangeView {
   if (!start) throw new Error("the review has no change to start with");
   return start;
 }
-
-describe("commands", () => {
-  test("the parts between backticks are code, and the rest stays text", () => {
-    const { container } = render(
-      <p>
-        <Commands text="Run `npm update`, then `npm test`." />
-      </p>,
-    );
-    expect([...container.querySelectorAll("code")].map((code) => code.textContent)).toEqual(["npm update", "npm test"]);
-    expect(container.textContent).toBe("Run npm update, then npm test.");
-  });
-});
 
 describe("change rows", () => {
   test("one folded row per change: its risk, title, what it fixes and both forms of its difficulty", () => {

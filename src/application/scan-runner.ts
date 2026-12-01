@@ -3,12 +3,17 @@ import { Releases } from "../domain/change.ts";
 import { Finding } from "../domain/finding.ts";
 import type { KnownExploited } from "../domain/known-exploited.ts";
 import type { LockfileContents } from "../domain/lockfile.ts";
-import { type Ranked, rankActions, registryNamesOf, reportOf } from "../domain/prioritize.ts";
+import { reportOf } from "../domain/build-report.ts";
+import { rankActions } from "../domain/prioritize.ts";
+import type { Ranked } from "../domain/ranked.ts";
+import { registryNamesOf } from "../domain/registry-names.ts";
 import type { OpenScan, QueuedScan, RunningScan } from "../domain/scan.ts";
 import type { ScanId } from "../domain/scan-id.ts";
 import type { ScanReport } from "../domain/scan-report.ts";
-import { firstCauses, type Skipped } from "../domain/skipped.ts";
-import { Summary, type SummaryLimits } from "../domain/summary.ts";
+import { firstCauses } from "../domain/advisory-skip-rules.ts";
+import type { Skipped } from "../domain/skipped.ts";
+import { Summary } from "../domain/summary.ts";
+import type { SummaryLimits } from "../domain/summary-check.ts";
 import type { VersionScheme } from "../domain/version-scheme.ts";
 import type {
   AdvisorySource,
