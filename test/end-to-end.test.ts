@@ -4,6 +4,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { buildServer } from "../src/adapters/inbound/http/server.ts";
 import { GITHUB_TIMEOUT_MS, GitHubLockfileSource } from "../src/adapters/outbound/github/lockfile-source.ts";
+import { InMemoryReleaseCache } from "../src/adapters/outbound/in-memory/release-cache.ts";
 import { InMemoryScanRepository } from "../src/adapters/outbound/in-memory/scan-repository.ts";
 import { KevCatalog } from "../src/adapters/outbound/kev/exploited-catalog.ts";
 import { ChatCompletionsSummarizer } from "../src/adapters/outbound/llm/chat-completions.ts";
@@ -90,7 +91,7 @@ describe("a scan of a repository, end to end", () => {
       }),
       advisories: new OsvAdvisorySource({ fetch: fake.fetch, logger, ids: osvAdvisoryIds }),
       catalog: new KevCatalog({ fetch: fake.fetch }),
-      registry: new NpmRegistry({ fetch: fake.fetch, logger }),
+      registry: new NpmRegistry({ fetch: fake.fetch, logger, cache: new InMemoryReleaseCache() }),
       summarizer: new ChatCompletionsSummarizer({ fetch: fake.fetch, baseUrl: MODEL, model: "test-model", apiKey: undefined }),
       scheme: npmVersionScheme,
       logger,
