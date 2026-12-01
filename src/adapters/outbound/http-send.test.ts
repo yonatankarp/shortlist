@@ -1,17 +1,14 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { inspect } from "node:util";
-import { brokenBody, FakeFetch, json, noAnswer, type Route } from "../../../test/http-support.ts";
+import { brokenBody, fakeOf, json, noAnswer, SOURCE_URL } from "../../../test/http-support.ts";
 import { ScanFailure } from "../../application/scan-failure.ts";
 import { DataSource, FailureKind } from "../../domain/failure.ts";
 import { getJson, readJson, readText, send, type SendOptions, unexpected } from "./http-send.ts";
 
-const URL = "https://source.example/data";
 const TOKEN = "test-token-not-real";
 const SOURCE = DataSource.LockfileHost;
 const OPTIONS: SendOptions = { source: SOURCE, timeoutMs: 5_000 };
-
-const fakeOf = (route: Route) => new FakeFetch({ [URL]: route });
 
 const isUnavailable = (error: unknown) =>
   error instanceof ScanFailure &&
@@ -21,7 +18,7 @@ const isUnavailable = (error: unknown) =>
 describe("send, getJson and readJson", () => {
   test("send returns an answer below a server error as it came, ok or not, for the caller to read", async () => {
     for (const status of [200, 404, 499]) {
-      const response = await send(fakeOf(() => new Response(`answer ${status}`, { status })).fetch, URL, OPTIONS);
+      const response = await send(fakeOf(() => new Response(`answer ${status}`, { status })).fetch, SOURCE_URL, OPTIONS);
       assert.equal(response.status, status);
       assert.equal(await response.text(), `answer ${status}`);
     }
@@ -29,8 +26,8 @@ describe("send, getJson and readJson", () => {
 
   test("send sends a body as JSON with its content type, keeps the caller's method and headers, and attaches a signal", async () => {
     const fake = fakeOf(() => json({}));
-    await send(fake.fetch, URL, { ...OPTIONS, method: "POST", headers: { accept: "application/json" }, body: { query: ["ms"] } });
-    await send(fake.fetch, URL, { ...OPTIONS, headers: { accept: "text/plain" } });
+    await send(fake.fetch, SOURCE_URL, { ...OPTIONS, method: "POST", headers: { accept: "application/json" }, body: { query: ["ms"] } });
+    await send(fake.fetch, SOURCE_URL, { ...OPTIONS, headers: { accept: "text/plain" } });
     const [withBody, withoutBody] = fake.sent;
     assert.equal(withBody?.method, "POST");
     assert.deepEqual(withBody?.body, { query: ["ms"] });
@@ -42,21 +39,21 @@ describe("send, getJson and readJson", () => {
   });
 
   test("send gives up after the timeout, and the source is unavailable", async () => {
-    await assert.rejects(send(fakeOf(noAnswer).fetch, URL, { ...OPTIONS, timeoutMs: 20 }), isUnavailable);
+    await assert.rejects(send(fakeOf(noAnswer).fetch, SOURCE_URL, { ...OPTIONS, timeoutMs: 20 }), isUnavailable);
   });
 
   test("a network error is the source being unavailable", async () => {
-    await assert.rejects(send(fakeOf(() => Promise.reject(new TypeError("fetch failed"))).fetch, URL, OPTIONS), isUnavailable);
+    await assert.rejects(send(fakeOf(() => Promise.reject(new TypeError("fetch failed"))).fetch, SOURCE_URL, OPTIONS), isUnavailable);
   });
 
   test("a server error is the source being unavailable", async () => {
     for (const status of [500, 503]) {
-      await assert.rejects(send(fakeOf(() => new Response("oops", { status })).fetch, URL, OPTIONS), isUnavailable);
+      await assert.rejects(send(fakeOf(() => new Response("oops", { status })).fetch, SOURCE_URL, OPTIONS), isUnavailable);
     }
   });
 
   test("getJson returns the JSON an ok answer holds", async () => {
-    assert.deepEqual(await getJson(fakeOf(() => json({ name: "ms" })).fetch, URL, OPTIONS), { name: "ms" });
+    assert.deepEqual(await getJson(fakeOf(() => json({ name: "ms" })).fetch, SOURCE_URL, OPTIONS), { name: "ms" });
   });
 
   test("readJson treats an answer that is not ok as the source being unavailable", async () => {
@@ -68,7 +65,7 @@ describe("send, getJson and readJson", () => {
   test("readJson and getJson reject a body that is not JSON as the source being unavailable", async () => {
     const notJson = () => new Response("<html>not json</html>", { status: 200 });
     await assert.rejects(readJson(notJson(), SOURCE), isUnavailable);
-    await assert.rejects(getJson(fakeOf(notJson).fetch, URL, OPTIONS), isUnavailable);
+    await assert.rejects(getJson(fakeOf(notJson).fetch, SOURCE_URL, OPTIONS), isUnavailable);
   });
 
   test("a body that breaks off while it is read is the source being unavailable", async () => {
@@ -79,8 +76,8 @@ describe("send, getJson and readJson", () => {
   test("no error repeats the upstream body or the token", async () => {
     const leak = `Internal error for token ${TOKEN}\n    at Object.handler (/srv/app/server.js:12:5)`;
     const errors = [
-      await send(fakeOf(() => Promise.reject(new TypeError(leak))).fetch, URL, OPTIONS).catch((caught: unknown) => caught),
-      await send(fakeOf(() => new Response(leak, { status: 500 })).fetch, URL, OPTIONS).catch((caught: unknown) => caught),
+      await send(fakeOf(() => Promise.reject(new TypeError(leak))).fetch, SOURCE_URL, OPTIONS).catch((caught: unknown) => caught),
+      await send(fakeOf(() => new Response(leak, { status: 500 })).fetch, SOURCE_URL, OPTIONS).catch((caught: unknown) => caught),
       await unexpected(new Response(leak, { status: 401 }), SOURCE),
     ];
     for (const error of errors) {
