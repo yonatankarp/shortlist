@@ -6,7 +6,9 @@ import { type AnyPlanLine, type BlockedLine, type NeedsWorkLine, PlanLineKind, p
 import type { RemediationAction } from "../../../domain/remediation-action.ts";
 import type { ScanReport } from "../../../domain/scan-report.ts";
 import type { Severity } from "../../../domain/severity.ts";
-import { type MarkedChange, markedChanges, SUMMARY_LIMITS, type SummaryLimits } from "../../../domain/summary.ts";
+import { type MarkedChange, markedChanges } from "../../../domain/marked-changes.ts";
+import { SUMMARY_LIMITS } from "../../../domain/summary.ts";
+import type { SummaryLimits } from "../../../domain/summary-check.ts";
 import { unreachable } from "../../../domain/unreachable.ts";
 import { type AnyHttpFailure, type Fetch, fetchJson, HttpOutcomeKind, type RequestOptions } from "../http.ts";
 import { isRecord, parseJson } from "../json.ts";

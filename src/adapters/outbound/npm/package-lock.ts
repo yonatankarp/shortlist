@@ -4,9 +4,11 @@ import { LockfileVersionFailure } from "../../../domain/failure.ts";
 import { type Hop, packageKey } from "../../../domain/finding.ts";
 import { type Dependency, InstalledVersion, Listing, LockfileContents, shortestWay, type Way } from "../../../domain/lockfile.ts";
 import { type Skipped, skip, SkippedKind } from "../../../domain/skipped.ts";
-import { compareText, type SemverVersion } from "../../../domain/version-scheme.ts";
+import { compareText } from "../../../domain/compare-text.ts";
+import type { SemverVersion } from "../../../domain/version-scheme.ts";
 import { isRecord, parseJson } from "../json.ts";
 import { printable } from "../printable.ts";
+import { skipReason } from "../../skip-reason.ts";
 import { npmVersionScheme } from "./version-scheme.ts";
 
 export const PACKAGE_LOCK = "package-lock.json";
@@ -361,7 +363,7 @@ class PackageTree {
 }
 
 const warningOf = (item: Skipped): string =>
-  `Skipped ${printable(item.subject)} in ${PACKAGE_LOCK}: it ${printable(item.reason)}.`;
+  `Skipped ${printable(item.subject)} in ${PACKAGE_LOCK}: it ${printable(skipReason(item))}.`;
 
 // Reads a package-lock.json (lockfile v2 or v3) from its `packages` section only, so a v2 entry is read once. Each
 // skipped entry is logged.
