@@ -113,6 +113,8 @@ export class FakeSummarizer implements Summarizer {
 // The ids SequentialIds hands out, in order.
 const idOf = (count: number): string => `019a6c2e-7c1f-7e3a-9b1d-${count.toString(16).padStart(12, "0")}`;
 export const FIRST_ID = idOf(1);
+// An id no test's scan has.
+export const NO_SCAN_HAS_THIS_ID = "019a6c2e-7c1f-7e3a-9b1d-0000000000ff";
 
 export class SequentialIds implements IdGenerator {
   #count = 0;
@@ -135,7 +137,7 @@ export class RecordingLogger implements Logger {
   }
 }
 
-// The ScanRepository port in a few lines, so the use cases are tested without the in-memory adapter.
+// The ScanRepository port in a few lines, so the use cases and the HTTP routes are tested without the in-memory adapter.
 export class FakeScanRepository implements ScanRepository {
   readonly #scans = new Map<string, AnyScan>();
   readonly #listeners = new Map<string, ((scan: AnyScan) => void)[]>();
@@ -157,9 +159,15 @@ export class FakeScanRepository implements ScanRepository {
     this.#listeners.set(id, [...(this.#listeners.get(id) ?? []), listener]);
     return () => this.#listeners.set(id, (this.#listeners.get(id) ?? []).filter((each) => each !== listener));
   }
+
+  // How many watchers are listening, over all ids.
+  get watching(): number {
+    return [...this.#listeners.values()].reduce((total, listeners) => total + listeners.length, 0);
+  }
 }
 
-type Setup = {
+export type Setup = {
+  scans?: FakeScanRepository;
   lockfiles?: LockfileSource;
   advisories?: AdvisorySource;
   catalog?: ExploitedCatalog;
@@ -169,7 +177,11 @@ type Setup = {
   summaryLimits?: SummaryLimits;
 };
 
+// What setup wires: the use cases over the fake repository, and the logger they write to.
+export type Harness = { readonly service: ScanService; readonly scans: FakeScanRepository; readonly logger: RecordingLogger };
+
 export function setup({
+  scans = new FakeScanRepository(),
   lockfiles = new FakeLockfileSource(lockfile()),
   advisories = new FakeAdvisorySource(),
   catalog = new FakeCatalog(),
@@ -177,8 +189,7 @@ export function setup({
   summarizer,
   maxRegistryNames = MAX_REGISTRY_NAMES,
   summaryLimits = SUMMARY_LIMITS,
-}: Setup = {}) {
-  const scans = new FakeScanRepository();
+}: Setup = {}): Harness {
   const logger = new RecordingLogger();
   const runner = new ScanRunner({ scans, lockfiles, advisories, catalog, registry, summarizer, scheme: npmVersionScheme, logger, maxRegistryNames, summaryLimits });
   const service = new ScanService({ scans, runner, ids: new SequentialIds() });
