@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import type { AffectedRange } from "../../../domain/finding.ts";
+import { rangesOf } from "../../../../test/domain-support.ts";
 import { Severity } from "../../../domain/severity.ts";
 import { SkippedKind } from "../../../domain/skipped.ts";
 import { osvAdvisoryIds } from "./advisory-ids.ts";
@@ -13,10 +13,6 @@ const lodashEntry = (rest: Entry): Entry => ({ package: { ecosystem: "npm", name
 
 // A record read for lodash, as the client hands it over once its id was checked.
 const forLodash = (record: OsvRecord) => foundRecordOf(record, "lodash", osvAdvisoryIds);
-
-function rangesOf(ranges: readonly AffectedRange[]) {
-  return ranges.map(({ introduced, fixed, lastAffected }) => ({ introduced: introduced?.value, fixed: fixed?.value, lastAffected: lastAffected?.value }));
-}
 
 describe("Requirement: Advisories come from OSV.dev", () => {
   test("a record is read with its id, CVE aliases, weaknesses, summary, severity and ranges", () => {
