@@ -48,7 +48,7 @@ describe("the server's limits come from the environment", () => {
     }
   });
 
-  test("a timeout is at most 120000 milliseconds", () => {
+  test("every timeout has its maximum, and one past it is refused", () => {
     for (const [variable, limit] of Object.entries(TIMEOUTS)) {
       assert.equal(limitsFrom({ [variable]: "120000" })[limit], 120_000, variable);
       assert.throws(() => limitsFrom({ [variable]: "120001" }), { message: `${variable} must be a whole number from 1 to 120000.` }, variable);
