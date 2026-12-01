@@ -6,7 +6,6 @@ import {
   Climber,
   ClimbKind,
   Group,
-  isRefresh,
   OverrideChange,
   PackageChange,
   RefreshChange,
@@ -16,7 +15,7 @@ import {
 } from "./change.ts";
 import { packageKey } from "./finding.ts";
 import { type Path, pathOf } from "./lockfile.ts";
-import type { RemediationAction } from "./remediation-action.ts";
+import { isRefresh, type RemediationAction } from "./remediation-action.ts";
 import type { SemverVersion, VersionScheme } from "./version-scheme.ts";
 
 const NO_NAMES: readonly string[] = Object.freeze([]);
@@ -41,9 +40,9 @@ type Share = Omit<ChangeFields, "items"> & {
 };
 type MakeChange = (fields: ChangeFields, scheme: VersionScheme, urgency: Urgency, pastCap: boolean) => AnyChange;
 
-const refresh = (paths: Paths): Share => ({ key: "refresh", make: RefreshChange.of, paths, pastCap: false });
+const refresh = (paths: Paths): Share => Object.freeze({ key: "refresh", make: RefreshChange.of, paths, pastCap: false });
 
-const update = (name: string, from: SemverVersion | undefined, to: SemverVersion, paths: Paths): Share => ({
+const update = (name: string, from: SemverVersion | undefined, to: SemverVersion, paths: Paths): Share => Object.freeze({
   key: `update ${name}`,
   make: UpdateChange.of,
   name,
@@ -53,7 +52,7 @@ const update = (name: string, from: SemverVersion | undefined, to: SemverVersion
   pastCap: false,
 });
 
-const override = ({ name, from }: RemediationAction, to: SemverVersion, paths: Paths): Share => ({
+const override = ({ name, from }: RemediationAction, to: SemverVersion, paths: Paths): Share => Object.freeze({
   key: `override ${name}`,
   make: OverrideChange.of,
   name,
@@ -65,7 +64,7 @@ const override = ({ name, from }: RemediationAction, to: SemverVersion, paths: P
 
 // A package change: to remove or replace it, or its own update when the walk could not tell; a nested package with no
 // fix under it rides along.
-const packageShare = ({ name, from, to }: RemediationAction, paths: Paths, pastCap = false): Share => ({
+const packageShare = ({ name, from, to }: RemediationAction, paths: Paths, pastCap = false): Share => Object.freeze({
   key: `package ${packageKey({ name, version: from })}`,
   make: PackageChange.of,
   name,

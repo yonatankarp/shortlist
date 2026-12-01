@@ -314,11 +314,6 @@ export const fullyFixes = ({ action, paths }: ChangeItem): boolean => paths.leng
 export const shownPaths = ({ action, paths }: ChangeItem): readonly Path[] =>
   Object.freeze((paths.length > 0 ? paths : action.ways.map(pathOf)).toSorted(comparePaths));
 
-// Every range declared for it admits its target, so refreshing package-lock.json fixes it everywhere.
-// shortcut: npm picks the highest version in range, which is taken to be clean when the lowest fixed one is in range.
-export const isRefresh = ({ to, wanted }: RemediationAction, scheme: VersionScheme): boolean =>
-  to !== undefined && wanted.length > 0 && wanted.every((range) => scheme.satisfies(to, range) === InRange.Yes);
-
 // Where a walk up a way ends: see Climber.climb.
 export const ClimbKind = { Refresh: "refresh", Update: "update", None: "none", Unknown: "unknown", PastCap: "past cap" } as const;
 export type ClimbKind = (typeof ClimbKind)[keyof typeof ClimbKind];
