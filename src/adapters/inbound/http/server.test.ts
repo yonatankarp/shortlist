@@ -106,6 +106,13 @@ describe("Requirement: A scan starts from a public GitHub repository URL", () =>
     assert.throws(() => service.get(FIRST_ID), "no scan was started");
   });
 
+  test("the URL a refused body is asked for is in the form of the address scheme passed in", async () => {
+    const { app } = api({}, EXAMPLE_ADDRESSES);
+    const response = await start(app, {});
+    assert.equal(response.statusCode, 400);
+    assert.deepEqual(response.json(), { message: 'A repository URL is required, at most 2,048 characters: send {"url": "example.com/owner/name"}.' });
+  });
+
   test("a URL that is not a string, or too long, is not a repository URL either", async () => {
     const { app } = api();
     for (const url of [123, `${EXPRESS_URL}/${"a".repeat(2048)}`]) {
