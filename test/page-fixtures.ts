@@ -1,5 +1,6 @@
 // Scans as the API presents them, for the page tests. They are built with the real presenter, so they cannot
 // drift from what the API sends. Outside web/src, so the page's import rule does not apply to them.
+import { gitHubAddressScheme } from "../src/adapters/inbound/github-address.ts";
 import { presentScan, type ReportView, type ScanView } from "../src/adapters/inbound/http/present.ts";
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import type { Finding } from "../src/domain/finding.ts";
@@ -32,7 +33,7 @@ type Options = { readonly id?: string; readonly name?: string };
 
 const created = ({ id = scanId(), name = "shop" }: Options): QueuedScan => Scan.create(ScanId.of(id), RepoRef.of("example-org", name));
 
-export const queued = (options: Options = {}): ScanView => presentScan(created(options));
+export const queued = (options: Options = {}): ScanView => presentScan(created(options), gitHubAddressScheme);
 
 // Started and advanced to the step with this index, 0 to 5.
 function startedAt(stepIndex: number, options: Options): RunningScan {
@@ -42,7 +43,7 @@ function startedAt(stepIndex: number, options: Options): RunningScan {
 }
 
 // Running at the step with this index, 0 to 5.
-export const running = (stepIndex: number, options: Options = {}): ScanView => presentScan(startedAt(stepIndex, options));
+export const running = (stepIndex: number, options: Options = {}): ScanView => presentScan(startedAt(stepIndex, options), gitHubAddressScheme);
 
 // The step a scan failed at, 0 to 5, or null for one that failed while still queued.
 type FailedOptions = Options & { readonly stepIndex?: number | null };
@@ -50,7 +51,7 @@ type FailedOptions = Options & { readonly stepIndex?: number | null };
 // Failed at its step. The page shows the reason as the server words it, so any reason will do: it stands in for the presenter's.
 export function failed(reason: string, { stepIndex = 0, ...options }: FailedOptions = {}): ScanView {
   const open = stepIndex === null ? created(options) : startedAt(stepIndex, options);
-  return { ...presentScan(open.fail(UnexpectedFailure.of())), reason };
+  return { ...presentScan(open.fail(UnexpectedFailure.of()), gitHubAddressScheme), reason };
 }
 
 type CompletedOptions = Options & {
@@ -68,7 +69,7 @@ export function completed(
 ): ScanView {
   const report = reportOf(rankActions(findings, npmVersionScheme), PACKAGES_CHECKED, skipped, npmVersionScheme, releases, maxRegistryNames);
   const summary = modelLines === undefined ? Summary.plan() : Summary.of(report, modelLines, SUMMARY_LIMITS);
-  return presentScan(startedAt(STEPS.length - 1, options).complete(report, summary));
+  return presentScan(startedAt(STEPS.length - 1, options).complete(report, summary), gitHubAddressScheme);
 }
 
 // An urgent finding: critical, in a direct runtime dependency, fixed in 1.0.1.

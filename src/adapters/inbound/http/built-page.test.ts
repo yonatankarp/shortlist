@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FastifyInstance } from "fastify";
 import { NO_SCAN_HAS_THIS_ID, setup } from "../../../../test/application-support.ts";
+import { gitHubAddressScheme } from "../github-address.ts";
 import { type BuiltPage, readBuiltPage } from "./built-page.ts";
 import { buildServer } from "./server.ts";
 
@@ -22,7 +23,7 @@ function builtPage(): string {
 
 function server(page: BuiltPage | undefined): FastifyInstance {
   const { service, logger } = setup();
-  return buildServer({ service, logger, page });
+  return buildServer({ service, logger, page, addresses: gitHubAddressScheme });
 }
 
 describe("the built page", () => {

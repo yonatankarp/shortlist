@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { finding, fixedIn, malicious } from "../../../../test/domain-support.ts";
+import { EXAMPLE_ADDRESSES, finding, fixedIn, malicious } from "../../../../test/domain-support.ts";
 import { nested, reportOf } from "../../../../test/presenter-support.ts";
 import {
   type AnyFailure,
@@ -20,6 +20,7 @@ import { STEPS } from "../../../domain/scan.ts";
 import { Severity } from "../../../domain/severity.ts";
 import { SkippedKind } from "../../../domain/skipped.ts";
 import { npmVersionScheme } from "../../outbound/npm/version-scheme.ts";
+import { gitHubAddressScheme } from "../github-address.ts";
 import {
   barParts,
   calmText,
@@ -33,7 +34,7 @@ import {
 } from "./phrase.ts";
 
 const EXPRESS = RepoRef.of("expressjs", "express");
-const reasonFor = (failure: AnyFailure) => failure.match(failureReasons(EXPRESS));
+const reasonFor = (failure: AnyFailure) => failure.match(failureReasons(EXPRESS, gitHubAddressScheme));
 
 describe("Requirement: A scan's progress is shown in named steps", () => {
   test("each step has its label, in order", () => {
@@ -68,6 +69,11 @@ describe("Requirement: A scan's progress is shown in named steps", () => {
     assert.equal(reasonFor(RepositoryNotFoundFailure.of()), "github.com/expressjs/express was not found. Check the URL; only public repositories can be scanned.");
   });
 
+  test("a repository not found is named by the address scheme passed in", () => {
+    const reason = RepositoryNotFoundFailure.of().match(failureReasons(EXPRESS, EXAMPLE_ADDRESSES));
+    assert.equal(reason, "example.com/expressjs/express was not found. Check the URL; only public repositories can be scanned.");
+  });
+
   test("a lockfile npm 7 did not write says how to regenerate it", () => {
     assert.equal(reasonFor(LockfileVersionFailure.of()), "package-lock.json must be lockfile version 2 or 3. Regenerate it with npm 7 or later (npm install --package-lock-only) and commit it.");
   });
@@ -77,7 +83,7 @@ describe("Requirement: A scan's progress is shown in named steps", () => {
   });
 
   test("the reasons cannot be changed", () => {
-    assert.ok(Object.isFrozen(failureReasons(EXPRESS)));
+    assert.ok(Object.isFrozen(failureReasons(EXPRESS, gitHubAddressScheme)));
   });
 });
 

@@ -1,5 +1,6 @@
 // The composition root: the only place where adapters are wired to the use cases.
 import { join } from "node:path";
+import { gitHubAddressScheme } from "./adapters/inbound/github-address.ts";
 import { readBuiltPage } from "./adapters/inbound/http/built-page.ts";
 import { buildServer, LISTEN_HOST } from "./adapters/inbound/http/server.ts";
 import { GitHubLockfileSource } from "./adapters/outbound/github/lockfile-source.ts";
@@ -82,6 +83,6 @@ const scans = new InMemoryScanRepository({ logger });
 const service = new ScanService({ scans, runner: runnerOf(settings, scans, logger), ids: uuidV7Ids });
 const page = readBuiltPage(PAGE_DIR);
 if (!page) logger.warn("The page is not built, so only the API is served. Run npm run build to serve it.");
-const app = buildServer({ service, logger, page });
+const app = buildServer({ service, logger, addresses: gitHubAddressScheme, page });
 
 console.log(`Shortlist listening on ${await app.listen({ host: LISTEN_HOST, port: settings.port })}`);
