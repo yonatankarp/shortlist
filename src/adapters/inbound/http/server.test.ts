@@ -2,8 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { ended, FIRST_ID, NO_SCAN_HAS_THIS_ID, type Setup, setup } from "../../../../test/application-support.ts";
 import { EXAMPLE_ADDRESSES } from "../../../../test/domain-support.ts";
-import { statesOf } from "../../../../test/http-support.ts";
-import { type Api, builtPage, events, EXPRESS_URL, read, start, withHost } from "../../../../test/server-support.ts";
+import { type Api, builtPage, events, EXPRESS_URL, read, start, statesOf, withHost } from "../../../../test/server-support.ts";
 import type { RepoAddressScheme } from "../../../domain/repo-ref.ts";
 import { gitHubAddressScheme } from "../github-address.ts";
 import { type BuiltPage, readBuiltPage } from "./built-page.ts";
@@ -67,7 +66,7 @@ describe("the server", () => {
   test("with no page, only the API is served", async () => {
     const { app } = api();
     for (const url of ["/", `/scans/${NO_SCAN_HAS_THIS_ID}`]) assert.equal((await app.inject({ method: "GET", url })).statusCode, 404, url);
-    const started = await app.inject({ method: "POST", url: "/api/scans", payload: { url: "https://github.com/expressjs/express" } });
+    const started = await start(app);
     assert.equal(started.statusCode, 202);
   });
 

@@ -1,23 +1,10 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import Fastify from "fastify";
-import { ended, FakeAdvisorySource, FakeLockfileSource, type Setup, setup, until } from "../../../../test/application-support.ts";
-import { type Api, read, start, startedId } from "../../../../test/server-support.ts";
+import { ended, FakeAdvisorySource, FakeLockfileSource, until } from "../../../../test/application-support.ts";
+import { read, scanApi as api, start, startedId } from "../../../../test/server-support.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
 import { NoLockfileFailure } from "../../../domain/failure.ts";
 import { ScanKind, ScanStep } from "../../../domain/scan.ts";
-import { gitHubAddressScheme } from "../github-address.ts";
-import { errorAnswers } from "./error-answers.ts";
-import { scanRoutes } from "./scan-routes.ts";
-
-// The scan API over the wired use cases, with the error answers its refusals need.
-function api(given: Setup = {}): Api {
-  const wired = setup(given);
-  const app = Fastify();
-  errorAnswers(app, wired.logger, gitHubAddressScheme);
-  scanRoutes(app, wired.service, gitHubAddressScheme);
-  return { ...wired, app };
-}
 
 const noLockfile = () => Promise.reject(new ScanFailure(NoLockfileFailure.of()));
 
