@@ -56,17 +56,20 @@ export class WaitingLine extends PlanLine<typeof PlanLineKind.Waiting> {
   }
 }
 
-// The Do now changes that remove a malicious package or fix an exploited one, or else the first urgent change.
+// The Do now changes that remove a malicious package or fix an exploited one, or else the first urgent change, which
+// `first` then names; `first` is none when Today names alarming changes.
 export class TodayLine extends PlanLine<typeof PlanLineKind.Today> {
   readonly changes: readonly AnyChange[];
+  readonly first: AnyChange | undefined;
 
-  private constructor(changes: readonly AnyChange[]) {
+  private constructor({ changes, first }: Pick<TodayLine, "changes" | "first">) {
     super(PlanLineKind.Today);
     this.changes = Object.freeze([...changes]);
+    this.first = first;
   }
 
-  static of(changes: readonly AnyChange[]): TodayLine {
-    return Object.freeze(new TodayLine(changes));
+  static of(facts: Pick<TodayLine, "changes" | "first">): TodayLine {
+    return Object.freeze(new TodayLine(facts));
   }
 }
 
@@ -176,7 +179,7 @@ export const planOf = (report: ScanReport): readonly AnyPlanLine[] => Object.fre
 function urgentPlan({ fixFirst, changes }: ScanReport): AnyPlanLine[] {
   const { today, rest } = todayOf(changes);
   return [
-    TodayLine.of(today),
+    today,
     ...quickWins(rest),
     ...needsWork(changes),
     ...blocked(changes),
@@ -188,16 +191,16 @@ function urgentPlan({ fixFirst, changes }: ScanReport): AnyPlanLine[] {
 const alarmsNow = ({ group, items }: AnyChange): boolean =>
   group === Group.DoNow && items.some(({ action }) => isAlarming(action));
 
-// The changes Today names, and the rest, which the quick wins count.
-type Today = { readonly today: readonly AnyChange[]; readonly rest: readonly AnyChange[] };
+// Today's line, and the rest of the changes, which the quick wins count.
+type Today = { readonly today: TodayLine; readonly rest: readonly AnyChange[] };
 
-// Today's changes: the alarming ones, or else the first change. The rest leave out a change Today names as the first
+// Today's line: the alarming changes, or else the first change. The rest leave out a change Today names as the first
 // thing to do.
 function todayOf(changes: readonly AnyChange[]): Today {
   const alarming = changes.filter(alarmsNow);
-  return alarming.length > 0
-    ? { today: alarming, rest: changes }
-    : { today: changes.slice(0, 1), rest: changes.slice(1) };
+  if (alarming.length > 0) return { today: TodayLine.of({ changes: alarming, first: undefined }), rest: changes };
+  const [first, ...rest] = changes;
+  return { today: TodayLine.of({ changes: changes.slice(0, 1), first }), rest };
 }
 
 // The packages the refresh fixes on every way in, other than malicious ones, and the changes that drop in.

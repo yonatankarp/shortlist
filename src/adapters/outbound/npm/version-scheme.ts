@@ -29,9 +29,10 @@ function isBreaking(from: SemverVersion, to: SemverVersion): boolean {
   return before.major === 0 && (before.minor === 0 || before.minor !== after.minor);
 }
 
-// The same lines, as people say them: "4" for 4.0.10, "0.3" for 0.3.5, and "0.0.3" for 0.0.3.
+// The same lines, as people say them: "4" for 4.0.10, "0.3" for 0.3.5, and on 0.0.x the whole version, pre-release
+// included, since isBreaking keeps no two of them compatible: "0.0.3", "0.0.3-beta.1".
 function line({ value }: SemverVersion): string {
-  const { major, minor, patch } = new semver.SemVer(value);
+  const { major, minor } = new semver.SemVer(value);
   if (major > 0) return `${major}`;
-  return minor > 0 ? `0.${minor}` : `0.0.${patch}`;
+  return minor > 0 ? `0.${minor}` : value;
 }

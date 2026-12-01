@@ -73,7 +73,8 @@ export interface VersionScheme {
   compare(a: SemverVersion, b: SemverVersion): number;
   // Whether going from one version to the other may need code changes, as the ecosystem's rules expect.
   isBreaking(from: SemverVersion, to: SemverVersion): boolean;
-  // The release line a version is on, as people say it: an update may need code changes exactly when it leaves it.
+  // The release line a version is on, as people say it. Going up from one version to another may need code changes
+  // exactly when it leaves the line, as isBreaking says.
   line(version: SemverVersion): string;
   // Whether the version is in a range as the ecosystem writes ranges; unread for an OtherVersion.
   satisfies(version: AnyVersion, range: string): InRange;
