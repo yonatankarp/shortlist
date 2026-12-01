@@ -238,11 +238,19 @@ Each action SHALL have exactly one reason, the first that applies of: malicious,
 - **THEN** its reason is its severity, and its can-wait change's row says "Moderate"
 
 ### Requirement: An indirect package shows how it got in
-A package that is not direct SHALL have a Path: the shortest chain of package names from a direct dependency to it over all its lockfile keys. On a tie in length, the chain first by name order SHALL be its Path. It SHALL also count through how many other direct dependencies it comes in: those reaching any of its keys, each counted once, less one. A change's Details SHALL show how each package it fixes came in: "via" the first way the change covers and how many other ways it covers, or, when the change covers none, its Path and its other ways; and "direct dependency" for a direct package.
+A package that is not direct SHALL have a Path: the shortest chain of package names from a direct dependency to it over all its lockfile keys. On a tie in length, the chain first by name order SHALL be its Path. It SHALL also count through how many other direct dependencies it comes in: those reaching any of its keys, each counted once, less one. A change's Details SHALL show how each package it fixes came in: "via" the shortest way the change covers, in the order the Path is chosen by, and how many other ways it covers, or, when the change covers none, its Path and its other ways; "direct dependency" for a direct package; and nothing for a package with no way in.
 
 #### Scenario: Two levels deep, three ways in
 - **WHEN** the root depends on `express`, `body-parser` comes in through `express`, `qs` through `body-parser`, and `qs` also comes in through the direct dependencies `superagent` and `request`
 - **THEN** the Path of `qs` is "express → body-parser → qs" with 2 other ways, and a change that covers none of its ways shows "via express → body-parser → qs, and 2 other ways"
+
+#### Scenario: The shortest way first
+- **WHEN** a change covers the ways `express → body-parser → qs` and `request → qs`, given in that order
+- **THEN** its Details show "via request → qs, and 1 other way"
+
+#### Scenario: No way in
+- **WHEN** a package that is not direct has no way in from a direct dependency
+- **THEN** its Details show no "via" line
 
 #### Scenario: Listed at two lockfile keys
 - **WHEN** `qs@6.5.2` is installed at `node_modules/a/node_modules/b/node_modules/qs` and at `node_modules/c/node_modules/qs`
@@ -427,11 +435,15 @@ Can wait actions SHALL be grouped into changes by the same rules as Fix first, i
 - **THEN** there is one can-wait change, and the headline reads "Nothing urgent: 1 update can wait"
 
 ### Requirement: Registry lookups are bounded
-A scan SHALL ask the registry for at most `MAX_REGISTRY_NAMES` names, a server setting that defaults to 150: those the urgent changes need first, then those the can-wait changes need. A package whose names fall past the cap SHALL be its own change; the scan SHALL go on. The review SHALL count the changes that name the package itself only because their upgrade path needed a name past the cap, apart from those that do so because the registry could not be read or because no release of the direct dependency brings the fix. A walk up one way in is past the cap when the only thing it could not tell came from a name the registry was not asked for because of the cap: when another release could not be told for any other reason, such as a name the registry was asked for and did not list, the walk is unknown instead. A name past the cap counts as past the cap even when the registry was down, since it was never asked for. A change is counted only when every way in it covers is past the cap.
+A scan SHALL ask the registry for at most `MAX_REGISTRY_NAMES` names, a server setting that defaults to 150: those the urgent changes need first, then those the can-wait changes need. A package whose names fall past the cap SHALL be its own change; the scan SHALL go on. The review SHALL count the changes that name the package itself only because their upgrade path needed a name past the cap, apart from those that do so because the registry could not be read or because no release of the direct dependency brings the fix. A walk up one way in is past the cap when the only thing it could not tell came from a name the registry was not asked for because of the cap: when another release could not be told for any other reason, such as a name the registry was asked for and did not list, the walk is unknown instead. A name past the cap counts as past the cap even when the registry was down, since it was never asked for. A change is counted only when every way in it covers is past the cap. When the count is above 0, the review SHALL say so in one line from the presenter, with the count and the cap: "<N> changes name the package itself: Shortlist looks up upgrade paths for the first <cap> packages, most urgent first.", in the singular at 1.
 
 #### Scenario: Past the cap
 - **WHEN** a scan's changes need more names than `MAX_REGISTRY_NAMES`
 - **THEN** the registry is asked for that many, the urgent changes' names first, the scan completes, and the review counts the changes that name the package itself because of the cap
+
+#### Scenario: The registry cap line
+- **WHEN** two changes name the package itself because of a cap of 3 names
+- **THEN** the review's line reads "2 changes name the package itself: Shortlist looks up upgrade paths for the first 3 packages, most urgent first."
 
 ### Requirement: A row stays on one line
 Each change SHALL carry a short form of its reason, such as "Critical", "Malicious" or "Dev only", and a tone for its dot: critical for malicious and exploited, moderate for unrated, otherwise its severity. A change takes these from its highest-ranked action. On a phone, a change row SHALL show only the dot and the short difficulty, "Code changes" for "May need code changes". Screen readers SHALL always hear the long forms.
