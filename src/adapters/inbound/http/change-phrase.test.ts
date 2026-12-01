@@ -18,6 +18,7 @@ import {
   plainWords,
   shortReasonText,
   tone,
+  warningOf,
 } from "./change-phrase.ts";
 
 const noFix = [AffectedRange.of({})];
@@ -194,6 +195,18 @@ describe("Requirement: Fix first actions become changes", () => {
     });
   });
 
+  test("an override waiting on three direct dependencies names them with commas", () => {
+    const nconf = nested("nconf", "0.10.0", "0.11.4", [["forever", "nconf"], ["broadway", "nconf"], ["flatiron", "nconf"]], ["^0.10.0"]);
+    const releases = new Map([
+      ["forever", [release("1.0.0", { nconf: "^0.10.0" })]],
+      ["broadway", [release("1.0.0", { nconf: "^0.10.0" })]],
+      ["flatiron", [release("1.0.0", { nconf: "^0.10.0" })]],
+      ["nconf", [release("0.10.0"), release("0.11.4")]],
+    ]);
+    const [change] = changes([nconf], releases);
+    assert.equal(change && changeNote(change), "Or wait for forever, broadway and flatiron to ship a fix.");
+  });
+
   test("no fixed version, a malicious package with none, and a package the walk could not place", () => {
     const [replace] = changes([finding({ name: "swig", version: "1.4.2", ranges: noFix })]);
     assert.ok(replace);
@@ -228,6 +241,16 @@ describe("Requirement: A change's Details", () => {
 });
 
 describe("Requirement: Start here and Do now", () => {
+  test("a change that removes a malicious package carries the warning, and another change none", () => {
+    const fsevents = nested("fsevents", "1.2.9", "1.2.11", [["nodemon", "fsevents"]], ["^1.2.7"], { malicious: true, severity: Severity.Unrated });
+    const [refresh] = changes([fsevents, nested("minimist", "1.2.0", "1.2.6", [["grunt", "minimist"]], ["^1.2.0"])]);
+    assert.ok(refresh);
+    assert.equal(warningOf(refresh), "Its install scripts may already have run on developer machines and in CI. Treat those as compromised and rotate their secrets.");
+    const [update] = changes([finding({ name: "qs", exploited: true })]);
+    assert.ok(update);
+    assert.equal(warningOf(update), undefined);
+  });
+
   test("how many drop in, and how many may need code changes", () => {
     const report = reportOf([finding({ name: "b", ranges: fixedIn("1.0.1") }), finding({ name: "c", ranges: fixedIn("1.0.2") }), finding({ name: "d", ranges: fixedIn("2.0.0") }), finding({ name: "e", ranges: fixedIn("3.0.0") })]);
     assert.equal(dropInsText(report.changes), "2 drop-in");
