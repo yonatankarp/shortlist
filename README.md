@@ -57,26 +57,7 @@ All settings are optional. `npm start` reads `.env` if there is one. These are t
 
 ## How it is built
 
-A scan, step by step, as `ScanRunner` runs it:
-
-```mermaid
-flowchart TD
-  lockfile["GitHubLockfileSource"] --> packages["readPackageLock"]
-  packages --> osv["OsvAdvisorySource"]
-  osv --> kev["KevCatalog"]
-  kev --> rank["rankActions"]
-  rank --> registry["NpmRegistry"]
-  registry --> plan["reportOf"]
-  plan -.->|optional| model["ChatCompletionsSummarizer"]
-  classDef domain fill:#c8f0c8,color:#000
-  class rank,plan domain
-```
-
-- `GitHubLockfileSource` fetches `package-lock.json` from GitHub, and `readPackageLock` turns it into the installed packages.
-- `OsvAdvisorySource` finds each package's advisories on OSV.dev, and `KevCatalog` loads CISA KEV, so the exploited ones are marked.
-- `rankActions` splits the findings into Fix first and Can wait. `NpmRegistry` then fetches only the releases the Changes need.
-- `reportOf` plans the Changes with `planChanges`, whose `Climber` walks a direct dependency's releases to find one that fixes a nested package.
-- With `LLM_MODEL` set, `ChatCompletionsSummarizer` rewords the plan. Green is the domain.
+A scan reads the lockfile from GitHub, looks up each package's advisories on OSV.dev and marks the exploited ones from CISA KEV. It then ranks the findings, reads from the npm registry only the releases a fix needs, builds the review, and, with a model set up, has the model reword the plan.
 
 | Request | Answer |
 |---|---|
@@ -84,7 +65,7 @@ flowchart TD
 | `GET /api/scans/:id` | The scan, with its report once it completes |
 | `GET /api/scans/:id/events` | Server-sent events: the scan now, then after every change |
 
-The C4 diagrams (context, containers, components) are in [docs/architecture.md](docs/architecture.md).
+The diagrams (an overview, the C4 levels and a scan step by step) are in [docs/architecture.md](docs/architecture.md).
 
 ## Technical decisions
 

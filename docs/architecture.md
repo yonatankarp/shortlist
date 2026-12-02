@@ -1,6 +1,6 @@
 # Architecture
 
-Shortlist in C4 levels: an overview, then the system in its context, its containers, and the components of the server. Dark blue is Shortlist and its user, light blue its parts, grey the systems outside it, and green the domain.
+Shortlist's architecture: an overview; the C4 levels, which are the system in its context, its containers and the components of the server; a scan step by step, which is C4's dynamic view; and the outbound adapters. Dark blue is Shortlist and its user, light blue its parts, grey the systems outside it, and green the domain.
 
 ## Overview
 
@@ -133,6 +133,32 @@ flowchart LR
 - **Application** (`src/application`): `ScanService` starts and follows scans, and `ScanRunner` runs one through its steps. They reach the outside only through the ports in `ports.ts`.
 - **Domain** (`src/domain`): the rules. It imports nothing from the other layers, and compiles with no Node or web globals.
 - `src/main.ts` is the only place the adapters are wired to the use cases. `test/architecture.test.ts` checks the import direction.
+
+See also: [a scan, step by step](#a-scan-step-by-step)
+
+## A scan, step by step
+
+What `ScanRunner.run` does, in order. Light blue steps are outbound adapters, green ones the domain.
+
+```mermaid
+flowchart LR
+  lockfile["GitHubLockfileSource"] --> packages["readPackageLock"]
+  packages --> osv["OsvAdvisorySource"]
+  osv --> kev["KevCatalog"]
+  kev --> rank["rankActions"]
+  rank --> registry["NpmRegistry"]
+  registry --> plan["reportOf"]
+  plan -.->|optional| model["ChatCompletionsSummarizer"]
+  classDef part fill:#438dd5,color:#fff
+  classDef domain fill:#c8f0c8,color:#000
+  class lockfile,packages,osv,kev,registry,model part
+  class rank,plan domain
+```
+
+- `GitHubLockfileSource` fetches `package-lock.json` from GitHub, and `readPackageLock` turns it into the installed packages.
+- `OsvAdvisorySource` finds each package's advisories on OSV.dev, and `KevCatalog` loads CISA KEV, so the exploited ones are marked.
+- `rankActions` splits the findings into Fix first and Can wait. `NpmRegistry` then fetches only the releases the Changes need.
+- `reportOf` plans the Changes with `planChanges`, whose `Climber` walks a direct dependency's releases to find one that fixes a nested package. With `LLM_MODEL` set, `ChatCompletionsSummarizer` rewords the plan.
 
 ## Outbound adapters
 
