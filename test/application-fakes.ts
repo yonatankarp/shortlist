@@ -11,7 +11,7 @@ import type {
 } from "../src/application/ports.ts";
 import { DependencyAdvisories } from "../src/domain/advisory-record.ts";
 import type { AdvisoryMatch } from "../src/domain/finding.ts";
-import { Releases } from "../src/domain/change.ts";
+import { Releases } from "../src/domain/release.ts";
 import { KnownExploited } from "../src/domain/known-exploited.ts";
 import type { Dependency, LockfileContents } from "../src/domain/lockfile.ts";
 import type { RepoRef } from "../src/domain/repo-ref.ts";

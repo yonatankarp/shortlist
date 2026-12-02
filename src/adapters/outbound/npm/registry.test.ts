@@ -4,7 +4,7 @@ import { RecordingLogger } from "../../../../test/application-fakes.ts";
 import { v } from "../../../../test/domain-support.ts";
 import { FakeFetch, json, noAnswer, type Route } from "../../../../test/http-support.ts";
 import type { ReleaseCache } from "../../../application/ports.ts";
-import type { Release, Releases } from "../../../domain/change.ts";
+import type { Release, Releases } from "../../../domain/release.ts";
 import { NpmRegistry } from "./registry.ts";
 
 const REGISTRY = "https://registry.npmjs.org";

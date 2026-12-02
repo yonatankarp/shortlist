@@ -1,5 +1,5 @@
 import type { Logger, PackageRegistry, ReleaseCache } from "../../../application/ports.ts";
-import { type Release, Releases } from "../../../domain/change.ts";
+import { type Release, Releases } from "../../../domain/release.ts";
 import { unreachable } from "../../../domain/unreachable.ts";
 import { eachAtMost } from "../at-once.ts";
 import type { Fetch, RequestOptions } from "../http.ts";

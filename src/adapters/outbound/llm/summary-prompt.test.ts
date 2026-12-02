@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { OWN_LIMITS, OWN_PROMPT, OWN_PROMPT_FILLED, PROMPT_WITHOUT_SENTENCES, WITHOUT_SENTENCES_REFUSED } from "../../../../test/prompt-support.ts";
-import { SUMMARY_LIMITS } from "../../../domain/summary.ts";
+import { SUMMARY_LIMITS } from "../../../domain/summary-check.ts";
 import { filledPrompt, readSummaryPrompt } from "./summary-prompt.ts";
 
 describe("the summary prompt", () => {

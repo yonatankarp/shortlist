@@ -4,7 +4,7 @@ import { gitHubAddressScheme } from "../src/adapters/inbound/github-address.ts";
 import { presentScan, type ReportView, type ScanView } from "../src/adapters/inbound/http/present.ts";
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
 import type { Finding } from "../src/domain/finding.ts";
-import { Releases } from "../src/domain/change.ts";
+import { Releases } from "../src/domain/release.ts";
 import { reportOf } from "../src/domain/build-report.ts";
 import { rankActions } from "../src/domain/prioritize.ts";
 import { MAX_REGISTRY_NAMES } from "../src/domain/registry-names.ts";
@@ -14,7 +14,8 @@ import { type QueuedScan, type RunningScan, Scan, STEPS } from "../src/domain/sc
 import { ScanId } from "../src/domain/scan-id.ts";
 import { Severity } from "../src/domain/severity.ts";
 import type { Skipped } from "../src/domain/skipped.ts";
-import { Summary, SUMMARY_LIMITS } from "../src/domain/summary.ts";
+import { SUMMARY_LIMITS } from "../src/domain/summary-check.ts";
+import { Summary } from "../src/domain/summary.ts";
 import { finding, type FindingSpec, fixedIn, malicious, way } from "./domain-support.ts";
 
 export { AffectedRange, type Finding } from "../src/domain/finding.ts";
@@ -30,7 +31,10 @@ export const PACKAGES_CHECKED = 120;
 const SERIAL_DIGITS = 12;
 let last = 0;
 
-export const scanId = (): string => `019a6c2e-7c1f-7e3a-9b1d-${String(++last).padStart(SERIAL_DIGITS, "0")}`;
+// The scan id with this serial in its last group.
+export const scanIdOf = (serial: number): string => `019a6c2e-7c1f-7e3a-9b1d-${String(serial).padStart(SERIAL_DIGITS, "0")}`;
+
+export const scanId = (): string => scanIdOf(++last);
 
 type Options = { readonly id?: string; readonly name?: string };
 

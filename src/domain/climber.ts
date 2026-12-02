@@ -1,5 +1,5 @@
-import type { Release, Releases } from "./change.ts";
-import type { Hop } from "./finding.ts";
+import type { Release, Releases } from "./release.ts";
+import type { Hop } from "./lockfile.ts";
 import { InRange, type SemverVersion, type VersionScheme } from "./version-scheme.ts";
 
 // Where a walk up a way ends: see Climber.climb.

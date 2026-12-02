@@ -11,7 +11,8 @@ import {
   toughCookieViaRequest,
 } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
-import { Difficulty, Group, Urgency, Releases } from "./change.ts";
+import { Difficulty, Group, Urgency } from "./change.ts";
+import { Releases } from "./release.ts";
 import { planChanges } from "./plan-changes.ts";
 import { Severity } from "./severity.ts";
 

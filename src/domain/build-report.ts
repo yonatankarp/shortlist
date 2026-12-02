@@ -1,4 +1,5 @@
-import { type Releases, Urgency } from "./change.ts";
+import { Urgency } from "./change.ts";
+import type { Releases } from "./release.ts";
 import { planChanges } from "./plan-changes.ts";
 import type { Ranked } from "./ranked.ts";
 import { namesPastCap } from "./registry-names.ts";

@@ -1,22 +1,20 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
-import { finding } from "../../test/domain-support.ts";
+import { finding, reportFrom } from "../../test/domain-support.ts";
 import { DataSource, NoLockfileFailure, SourceUnavailableFailure } from "./failure.ts";
-import { prioritize } from "./prioritize.ts";
 import { RepoRef } from "./repo-ref.ts";
 import { NotStarted, type OpenScan, type QueuedScan, RunningScan, Scan, ScanKind, ScanStep, STEPS } from "./scan.ts";
 import { ScanId } from "./scan-id.ts";
 import { Verdict } from "./scan-report.ts";
 import { Severity } from "./severity.ts";
 import { Summary } from "./summary.ts";
-import { Releases } from "./change.ts";
+import { Releases } from "./release.ts";
 
 const EXPRESS = RepoRef.of("expressjs", "express");
 const FIRST_ID = ScanId.of("019a6c2e-7c1f-7e3a-9b1d-4f2a8c3e5d10");
 
 // A report whose verdict is high. A Scan keeps its report as given, so the rest of it does not matter here.
-const REPORT = prioritize([finding({ severity: Severity.High })], 1, [], npmVersionScheme, Releases.none());
+const REPORT = reportFrom([finding({ severity: Severity.High })], 1, [], Releases.none());
 const SUMMARY = Summary.plan();
 const DOWN = SourceUnavailableFailure.of(DataSource.LockfileHost);
 

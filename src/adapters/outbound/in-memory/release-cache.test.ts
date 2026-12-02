@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { v } from "../../../../test/domain-support.ts";
-import type { Release } from "../../../domain/change.ts";
+import type { Release } from "../../../domain/release.ts";
 import { InMemoryReleaseCache } from "./release-cache.ts";
 
 const releases = (version: string): readonly Release[] => [{ version: v(version), dependencies: {} }];

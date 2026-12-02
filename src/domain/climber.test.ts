@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { registry } from "../../test/domain-support.ts";
 import { bsonViaMongodb, minimistViaMkdirpAndRc, MONGODB_RELEASES, REQUEST_RELEASES, toughCookieViaRequest } from "../../test/domain-fixtures.ts";
-import { Releases } from "./change.ts";
+import { Releases } from "./release.ts";
 import { type AnyClimb, type ClimbCases, Climber, ClimbKind } from "./climber.ts";
-import type { Finding, Hop } from "./finding.ts";
+import type { Finding } from "./finding.ts";
+import type { Hop } from "./lockfile.ts";
 import type { SemverVersion } from "./version-scheme.ts";
 
 // A finding's first way in, and the version that fixes it: the fixed bound of the range that holds the installed one.

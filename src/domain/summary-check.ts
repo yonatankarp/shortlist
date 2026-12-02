@@ -6,6 +6,9 @@ export class InvalidSummary extends Error {}
 // How long a plan line may be. The caller sets it, and the model is told the same limits.
 export type SummaryLimits = { readonly maxLineLength: number; readonly maxSentences: number };
 
+// A plan line stays one glance long unless the server is set otherwise.
+export const SUMMARY_LIMITS: SummaryLimits = Object.freeze({ maxLineLength: 200, maxSentences: 2 });
+
 const VERSION = /\d+(?:\.\d+)+(?:-[\w.-]+)?(?:\+[\w.-]+)?/g;
 // GHSA-xxxx-xxxx-xxxx, CVE-2021-23337, MAL-2025-1, PYSEC-2021-1
 const ADVISORY_ID = /\b[A-Z]{2,}(?:-[A-Z0-9]+){2,}\b/gi;

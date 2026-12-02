@@ -2,9 +2,6 @@ import { planOf } from "./plan.ts";
 import type { ScanReport } from "./scan-report.ts";
 import { checkedLines, InvalidSummary, type SummaryLimits } from "./summary-check.ts";
 
-// A plan line stays one glance long unless the server is set otherwise.
-export const SUMMARY_LIMITS: SummaryLimits = Object.freeze({ maxLineLength: 200, maxSentences: 2 });
-
 // A report's plan: a model's lines, or, with none, the lines the presenter builds from the plan's facts. It is shown
 // beside the report and never read to decide anything.
 export class Summary {

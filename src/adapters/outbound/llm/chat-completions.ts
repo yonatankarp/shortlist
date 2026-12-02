@@ -1,7 +1,6 @@
 import type { Summarizer } from "../../../application/ports.ts";
 import type { ScanReport } from "../../../domain/scan-report.ts";
-import { SUMMARY_LIMITS } from "../../../domain/summary.ts";
-import type { SummaryLimits } from "../../../domain/summary-check.ts";
+import { type SummaryLimits, SUMMARY_LIMITS } from "../../../domain/summary-check.ts";
 import { unreachable } from "../../../domain/unreachable.ts";
 import type { Fetch, RequestOptions } from "../http.ts";
 import { type AnyHttpFailure, fetchJson, HttpOutcomeKind } from "../http-outcome.ts";

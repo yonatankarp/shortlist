@@ -1,19 +1,20 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { finding, fixedIn, malicious, v } from "../../../../test/domain-support.ts";
+import { finding, fixedIn, malicious, reportFrom, v } from "../../../../test/domain-support.ts";
 import { EXAMPLE_ADDRESSES } from "../../../../test/example-addresses.ts";
 import { bsonUnderMongodb, MONGODB, MONGODB_RELEASES, nested } from "../../../../test/presenter-support.ts";
 import { DataSource, RepositoryNotFoundFailure, SourceUnavailableFailure } from "../../../domain/failure.ts";
 import { AffectedRange, type Finding } from "../../../domain/finding.ts";
-import { Releases } from "../../../domain/change.ts";
+import { Releases } from "../../../domain/release.ts";
 import { reportOf } from "../../../domain/build-report.ts";
-import { prioritize, rankActions } from "../../../domain/prioritize.ts";
+import { rankActions } from "../../../domain/prioritize.ts";
 import { RepoRef } from "../../../domain/repo-ref.ts";
 import { type AnyScan, Scan } from "../../../domain/scan.ts";
 import { ScanId } from "../../../domain/scan-id.ts";
 import { Severity } from "../../../domain/severity.ts";
 import { skip, SkippedKind } from "../../../domain/skipped.ts";
-import { Summary, SUMMARY_LIMITS } from "../../../domain/summary.ts";
+import { SUMMARY_LIMITS } from "../../../domain/summary-check.ts";
+import { Summary } from "../../../domain/summary.ts";
 import { npmVersionScheme } from "../../outbound/npm/version-scheme.ts";
 import { gitHubAddressScheme } from "../github-address.ts";
 import { type ChangeView, type PackageView, presentReport, presentScan, type ScanView } from "./present.ts";
@@ -32,11 +33,11 @@ const STEPS = [
 ];
 
 const LODASH = finding({ name: "lodash", version: "4.17.15", id: "GHSA-35jh-r3h4-6jhm", summary: "Command injection", ranges: [AffectedRange.of({ fixed: v("4.17.21") })] });
-const REPORT = prioritize([LODASH], 10, [], npmVersionScheme, Releases.none());
+const REPORT = reportFrom([LODASH], 10, [], Releases.none());
 const DOWN = SourceUnavailableFailure.of(DataSource.LockfileHost);
 const noFix = [AffectedRange.of({})];
 
-const presented = (findings: readonly Finding[], releases = Releases.none()) => presentReport(prioritize(findings, 10, [], npmVersionScheme, releases));
+const presented = (findings: readonly Finding[], releases = Releases.none()) => presentReport(reportFrom(findings, 10, [], releases));
 
 // A presented change, and one package in its Details.
 type ChangeAndPackage = { readonly change: ChangeView; readonly pkg: PackageView };
@@ -272,7 +273,7 @@ describe("Requirement: Start here and Do now", () => {
 describe("Requirement: Everything else is folded", () => {
   test("Scenario: Skipped items explained", () => {
     const skipped = [skip(SkippedKind.Git, "from-git"), skip(SkippedKind.InvalidVersion, "odd", "github:user/repo"), skip(SkippedKind.Git, "other-git"), skip(SkippedKind.Withdrawn, "GHSA-gone"), skip(SkippedKind.NotFound, "GHSA-missing")];
-    const report = presentReport(prioritize([], 10, skipped, npmVersionScheme, Releases.none()));
+    const report = presentReport(reportFrom([], 10, skipped, Releases.none()));
     assert.equal(report.skippedCount, 5);
     assert.deepEqual(report.skipped, [
       {

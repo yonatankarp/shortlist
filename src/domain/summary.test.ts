@@ -5,8 +5,8 @@ import { EJS, GROUNDED, GROUNDED_SHOWN } from "../../test/summary-support.ts";
 import { flatmapStreamViaEventStream } from "../../test/domain-fixtures.ts";
 import { planOf } from "./plan.ts";
 import type { ScanReport } from "./scan-report.ts";
-import { InvalidSummary } from "./summary-check.ts";
-import { Summary, SUMMARY_LIMITS } from "./summary.ts";
+import { InvalidSummary, SUMMARY_LIMITS } from "./summary-check.ts";
+import { Summary } from "./summary.ts";
 
 // The model's lines checked at the default limits, as the server checks them unless it is set otherwise. Each line's
 // own check is summary-check.test.ts's.

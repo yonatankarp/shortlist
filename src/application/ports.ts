@@ -1,7 +1,7 @@
 // The ports the use cases need, one per external capability, and the release cache the registry adapter needs.
 // Adapters implement them; tests fake them.
 import type { DependencyAdvisories } from "../domain/advisory-record.ts";
-import type { Release, Releases } from "../domain/change.ts";
+import type { Release, Releases } from "../domain/release.ts";
 import type { KnownExploited } from "../domain/known-exploited.ts";
 import type { Dependency, LockfileContents } from "../domain/lockfile.ts";
 import type { RepoRef } from "../domain/repo-ref.ts";

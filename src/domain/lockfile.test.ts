@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { v } from "../../test/domain-support.ts";
-import { comparePaths, Dependency, InstalledVersion, Listing, LockfileContents, pathOf, type Way } from "./lockfile.ts";
+import { comparePaths, Dependency, InstalledVersion, Listing, LockfileContents, packageKey, pathOf, type Way } from "./lockfile.ts";
 
 const dependency = (name: string, version: string, dev = false): Dependency =>
   Dependency.of({ name, version: v(version), direct: true, dev, ways: [], wanted: [] });
@@ -11,6 +11,14 @@ const wayThrough = (...names: string[]): Way => names.map((name) => ({ name, ver
 const listing = (direct: boolean, dev: boolean, wanted: string[] = []): Listing => Listing.of({ direct, dev, wanted });
 
 const qs = (listings: Listing[], ways: Way[] = []): Dependency => InstalledVersion.of({ name: "qs", version: v("6.5.2"), listings, ways }).dependency;
+
+describe("packageKey", () => {
+  test("names an installed package version as name@version, the same for each listing of it", () => {
+    assert.equal(packageKey(dependency("ms", "2.1.3")), "ms@2.1.3");
+    assert.equal(packageKey({ name: "@scope/pkg", version: v("1.0.0-beta.1") }), "@scope/pkg@1.0.0-beta.1");
+    assert.equal(packageKey(dependency("ms", "2.1.3", true)), packageKey(dependency("ms", "2.1.3")));
+  });
+});
 
 describe("LockfileContents", () => {
   test("packages checked counts each name and version once", () => {

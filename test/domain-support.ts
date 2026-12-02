@@ -1,12 +1,17 @@
 // Builders shared by the domain tests. Outside src, so the architecture check does not take it for domain
 // code: it imports the npm adapter.
 import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
-import { AffectedRange, Finding, type Hop } from "../src/domain/finding.ts";
-import { type AnyChange, type DependencyRanges, type Change, type Release, Releases, Urgency } from "../src/domain/change.ts";
+import { AffectedRange, Finding } from "../src/domain/finding.ts";
+import { type AnyChange, type Change, Urgency } from "../src/domain/change.ts";
 import { planChanges } from "../src/domain/plan-changes.ts";
-import { Dependency, LockfileContents, type Way } from "../src/domain/lockfile.ts";
+import { reportOf } from "../src/domain/build-report.ts";
+import { rankActions } from "../src/domain/prioritize.ts";
+import { MAX_REGISTRY_NAMES } from "../src/domain/registry-names.ts";
+import { type DependencyRanges, type Release, Releases } from "../src/domain/release.ts";
+import { Dependency, type Hop, LockfileContents, type Way } from "../src/domain/lockfile.ts";
 import { distinctAdvisoriesOf, RemediationAction } from "../src/domain/remediation-action.ts";
 import type { ScanReport } from "../src/domain/scan-report.ts";
+import type { Skipped } from "../src/domain/skipped.ts";
 import { Severity } from "../src/domain/severity.ts";
 import { upgradeTarget } from "../src/domain/upgrade-target.ts";
 import { type SemverVersion, VersionKind } from "../src/domain/version-scheme.ts";
@@ -17,6 +22,10 @@ export function v(raw: string): SemverVersion {
   if (version.kind === VersionKind.Other) throw new Error(`${raw} is not a version.`);
   return version;
 }
+
+// A scan's report from its findings, ranked and reviewed the way the scan runner does, under the default registry cap.
+export const reportFrom = (findings: readonly Finding[], packagesChecked: number, skipped: readonly Skipped[], releases: Releases): ScanReport =>
+  reportOf(rankActions(findings, npmVersionScheme), packagesChecked, skipped, npmVersionScheme, releases, MAX_REGISTRY_NAMES);
 
 // How many distinct advisories a report's actions hold: one affecting two installed versions counts once.
 export const distinctAdvisories = ({ actions }: ScanReport): number => distinctAdvisoriesOf(actions).length;

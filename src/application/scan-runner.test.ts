@@ -10,7 +10,7 @@ import { RepoRef } from "../domain/repo-ref.ts";
 import { type AnyScan, Scan, ScanKind, ScanStep } from "../domain/scan.ts";
 import { ScanId } from "../domain/scan-id.ts";
 import { Severity } from "../domain/severity.ts";
-import { SUMMARY_LIMITS } from "../domain/summary.ts";
+import { SUMMARY_LIMITS } from "../domain/summary-check.ts";
 import { ScanFailure } from "./scan-failure.ts";
 import { ScanRunner } from "./scan-runner.ts";
 

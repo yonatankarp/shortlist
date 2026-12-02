@@ -1,10 +1,10 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
-import { finding, fixedIn, registry, v } from "../../test/domain-support.ts";
+import { finding, fixedIn, registry, reportFrom, v } from "../../test/domain-support.ts";
 import { flatmapStreamViaEventStream, REQUEST_RELEASES, toughCookieViaRequest } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
-import { type Change, Releases } from "./change.ts";
+import type { Change } from "./change.ts";
+import { Releases } from "./release.ts";
 import {
   type AnyPlanLine,
   type BlockedLine,
@@ -17,7 +17,6 @@ import {
   type TodayLine,
   type WaitingLine,
 } from "./plan.ts";
-import { prioritize } from "./prioritize.ts";
 import { Severity } from "./severity.ts";
 import { unreachable } from "./unreachable.ts";
 import { Theme } from "./weakness.ts";
@@ -41,7 +40,7 @@ const APP: Finding[] = [
   finding({ name: "debug", version: "2.6.8", severity: Severity.Moderate, ranges: fixedIn("2.6.9") }),
 ];
 
-const plan = (findings: readonly Finding[], releases: Releases = Releases.none()) => planOf(prioritize(findings, 120, [], npmVersionScheme, releases));
+const plan = (findings: readonly Finding[], releases: Releases = Releases.none()) => planOf(reportFrom(findings, 120, [], releases));
 // Changes by the package each names.
 type Names = readonly (string | undefined)[];
 

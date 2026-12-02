@@ -1,21 +1,9 @@
 import type { KnownExploited } from "./known-exploited.ts";
-import type { Dependency } from "./lockfile.ts";
+import { type Dependency, packageKey } from "./lockfile.ts";
 import type { Severity } from "./severity.ts";
 import type { SemverVersion, VersionScheme } from "./version-scheme.ts";
 
 export class InvalidFinding extends Error {}
-
-// The one key for an installed package version: "name@version".
-export const packageKey = ({ name, version }: { readonly name: string; readonly version: SemverVersion }): string =>
-  `${name}@${version.value}`;
-
-// One package on a way in: its name, its installed version (none for an entry the scan skipped) and the range its
-// parent, or the project, declares for it.
-export type Hop = {
-  readonly name: string;
-  readonly version: SemverVersion | undefined;
-  readonly range: string | undefined;
-};
 
 export type Advisory = {
   readonly id: string;

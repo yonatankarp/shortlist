@@ -1,5 +1,5 @@
 import type { ReleaseCache } from "../../../application/ports.ts";
-import type { Release } from "../../../domain/change.ts";
+import type { Release } from "../../../domain/release.ts";
 
 // The defaults of the limits config.ts reads from REGISTRY_CACHE_MS and REGISTRY_CACHE_NAMES.
 export const REGISTRY_CACHE_MS = 10 * 60_000;
