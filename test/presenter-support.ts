@@ -1,18 +1,17 @@
 // Builders shared by the presenter's tests: reports from findings, nested findings by the names on their ways, and
 // bson under mongodb, whose fix only a mongodb release brings.
-import { npmVersionScheme } from "../src/adapters/outbound/npm/version-scheme.ts";
-import { type DependencyRanges, type Release, Releases } from "../src/domain/change.ts";
-import type { Finding, Hop } from "../src/domain/finding.ts";
-import { prioritize } from "../src/domain/prioritize.ts";
+import { type DependencyRanges, type Release, Releases } from "../src/domain/release.ts";
+import type { Finding } from "../src/domain/finding.ts";
+import type { Hop } from "../src/domain/lockfile.ts";
 import type { ScanReport } from "../src/domain/scan-report.ts";
 import { Severity } from "../src/domain/severity.ts";
-import { finding, type FindingSpec, fixedIn, v } from "./domain-support.ts";
+import { finding, type FindingSpec, fixedIn, reportFrom, v } from "./domain-support.ts";
 
 // The releases the registry lists, per package name.
 export type ReleaseList = ReadonlyMap<string, readonly Release[]>;
 
 export const reportOf = (findings: readonly Finding[], packagesChecked = 10, releases: ReleaseList = new Map()): ScanReport =>
-  prioritize(findings, packagesChecked, [], npmVersionScheme, Releases.of(releases));
+  reportFrom(findings, packagesChecked, [], Releases.of(releases));
 
 export const hop = (name: string, version: string, range: string): Hop => ({ name, version: v(version), range });
 

@@ -14,7 +14,7 @@ import { Severity } from "../domain/severity.ts";
 import { skip, SkippedKind } from "../domain/skipped.ts";
 import { ScanFailure } from "./scan-failure.ts";
 import { ScanNotFound, StartOutcome } from "./scan-service.ts";
-import { Releases } from "../domain/change.ts";
+import { Releases } from "../domain/release.ts";
 
 const EXPRESS = RepoRef.of("expressjs", "express");
 const KOA = RepoRef.of("koajs", "koa");

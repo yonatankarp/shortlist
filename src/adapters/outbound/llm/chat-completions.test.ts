@@ -4,8 +4,7 @@ import { FakeFetch, json, noAnswer, type Route, type SentRequest } from "../../.
 import { OWN_LIMITS, OWN_PROMPT, OWN_PROMPT_FILLED, PROMPT_WITHOUT_SENTENCES, WITHOUT_SENTENCES_REFUSED } from "../../../../test/prompt-support.ts";
 import { EJS } from "../../../../test/summary-support.ts";
 import type { ScanReport } from "../../../domain/scan-report.ts";
-import { SUMMARY_LIMITS } from "../../../domain/summary.ts";
-import type { SummaryLimits } from "../../../domain/summary-check.ts";
+import { type SummaryLimits, SUMMARY_LIMITS } from "../../../domain/summary-check.ts";
 import { ChatCompletionsSummarizer } from "./chat-completions.ts";
 import { planFactsOf } from "./plan-facts.ts";
 import { filledPrompt, readSummaryPrompt } from "./summary-prompt.ts";

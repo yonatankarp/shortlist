@@ -14,7 +14,7 @@ import {
 import { RepoRef } from "../../../domain/repo-ref.ts";
 import { STEPS } from "../../../domain/scan.ts";
 import { gitHubAddressScheme } from "../github-address.ts";
-import { failureReasons, STEP_LABEL } from "./phrase.ts";
+import { failureReasons, STEP_LABEL } from "./run-phrase.ts";
 
 const EXPRESS = RepoRef.of("expressjs", "express");
 const reasonFor = (failure: AnyFailure) => failure.match(failureReasons(EXPRESS, gitHubAddressScheme));

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { bsonViaMongodb, qsViaExpress } from "../../test/domain-fixtures.ts";
 import { reportOf } from "./build-report.ts";
-import { Releases } from "./change.ts";
+import { Releases } from "./release.ts";
 import { rankActions } from "./prioritize.ts";
 import { skip, SkippedKind } from "./skipped.ts";
 

@@ -10,7 +10,8 @@ import {
   toughCookieViaRequest,
 } from "../../test/domain-fixtures.ts";
 import { AffectedRange } from "./finding.ts";
-import { type AnyChange, Difficulty, Group, ChangeKind, OverrideChange, PackageChange, RefreshChange, shownPaths, UpdateChange, Releases } from "./change.ts";
+import { type AnyChange, Difficulty, Group, ChangeKind, OverrideChange, PackageChange, RefreshChange, shownPaths, UpdateChange } from "./change.ts";
+import { Releases } from "./release.ts";
 import { Severity } from "./severity.ts";
 
 const BSON = bsonViaMongodb();
@@ -108,20 +109,6 @@ describe("the kinds of change are a closed set", () => {
       }
     };
     assert.equal(word(changesOf([BSON])[0] as AnyChange), "no case for package");
-  });
-});
-
-describe("Releases", () => {
-  test("lists each name's releases, keeps its own copy, and cannot be changed", () => {
-    const given = new Map([["ms", [{ version: v("2.1.3"), dependencies: {} }]]]);
-    const releases = Releases.of(given);
-    given.set("debug", []);
-    assert.equal(releases.has("ms"), true);
-    assert.equal(releases.has("debug"), false);
-    assert.deepEqual(releases.listed("ms")?.map(({ version }) => version.value), ["2.1.3"]);
-    assert.equal(releases.listed("debug"), undefined);
-    assert.ok(Object.isFrozen(releases));
-    assert.equal(Releases.none().has("ms"), false);
   });
 });
 

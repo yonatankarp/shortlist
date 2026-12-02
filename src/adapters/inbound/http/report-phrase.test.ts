@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { finding, fixedIn, malicious } from "../../../../test/domain-support.ts";
 import { nested, reportOf } from "../../../../test/presenter-support.ts";
 import type { Finding } from "../../../domain/finding.ts";
-import { Releases } from "../../../domain/change.ts";
+import { Releases } from "../../../domain/release.ts";
 import { reportOf as cappedReportOf } from "../../../domain/build-report.ts";
 import { rankActions } from "../../../domain/prioritize.ts";
 import { Severity } from "../../../domain/severity.ts";

@@ -2,14 +2,11 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { reportOf } from "../../test/presenter-support.ts";
 import { EJS, GROUNDED, REFRESH_FIRST } from "../../test/summary-support.ts";
-import { finding, fixedIn, registry, v } from "../../test/domain-support.ts";
+import { finding, fixedIn, registry, reportFrom, v } from "../../test/domain-support.ts";
 import { bsonViaMongodb, ejsTemplateInjection, lodashCommandInjection, MONGODB_RELEASES } from "../../test/domain-fixtures.ts";
-import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
 import { AffectedRange } from "./finding.ts";
-import { prioritize } from "./prioritize.ts";
 import type { ScanReport } from "./scan-report.ts";
-import { checkedLines, InvalidSummary, type SummaryLimits } from "./summary-check.ts";
-import { SUMMARY_LIMITS } from "./summary.ts";
+import { checkedLines, InvalidSummary, type SummaryLimits, SUMMARY_LIMITS } from "./summary-check.ts";
 
 // lodash 4.17.15 → 4.17.21, resolving GHSA-35jh-r3h4-6jhm, whose CVE alias is CVE-2021-23337.
 const LODASH = reportOf([lodashCommandInjection()]);
@@ -23,6 +20,12 @@ function rejected(given: string, from: ScanReport = EJS, limits: SummaryLimits =
   assert.throws(() => checkedLines(from, [given], limits), InvalidSummary, given);
 }
 
+describe("the default summary limits", () => {
+  test("cannot be changed", () => {
+    assert.ok(Object.isFrozen(SUMMARY_LIMITS));
+  });
+});
+
 describe("checkedLines", () => {
   test("gives every line as the page shows it, in order, and cannot be changed", () => {
     const lines = checkedLines(LODASH, ["Update [1] first.", "Then the rest."], SUMMARY_LIMITS);
@@ -34,7 +37,7 @@ describe("checkedLines", () => {
 // bson comes in through mongodb, and mongodb 3.1.3 is the first release to bring a fixed one: 3.1.3 is a change's
 // version, no action's.
 function bsonThroughMongodb(): ScanReport {
-  return prioritize([bsonViaMongodb()], 10, [], npmVersionScheme, registry(MONGODB_RELEASES));
+  return reportFrom([bsonViaMongodb()], 10, [], registry(MONGODB_RELEASES));
 }
 
 describe("Requirement: The model's plan is grounded", () => {

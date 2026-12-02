@@ -5,8 +5,7 @@ import { ScanRunner } from "../src/application/scan-runner.ts";
 import { ScanService } from "../src/application/scan-service.ts";
 import { MAX_REGISTRY_NAMES } from "../src/domain/registry-names.ts";
 import { type AnyScan, type CompletedScan, type FailedScan, ScanKind } from "../src/domain/scan.ts";
-import { SUMMARY_LIMITS } from "../src/domain/summary.ts";
-import type { SummaryLimits } from "../src/domain/summary-check.ts";
+import { type SummaryLimits, SUMMARY_LIMITS } from "../src/domain/summary-check.ts";
 import {
   FakeAdvisorySource,
   FakeCatalog,

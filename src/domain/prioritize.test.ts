@@ -1,7 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { npmVersionScheme } from "../adapters/outbound/npm/version-scheme.ts";
-import { actionFor, distinctAdvisories, finding, fixedIn, line, malicious, registry, v } from "../../test/domain-support.ts";
+import { actionFor, distinctAdvisories, finding, fixedIn, line, malicious, registry, reportFrom, v } from "../../test/domain-support.ts";
 import {
   bsonViaMongodb,
   ejsTemplateInjection,
@@ -11,9 +10,8 @@ import {
   toughCookieViaRequest,
 } from "../../test/domain-fixtures.ts";
 import { AffectedRange, type Finding } from "./finding.ts";
-import { Difficulty, Releases } from "./change.ts";
-import { prioritize } from "./prioritize.ts";
-import { MAX_REGISTRY_NAMES } from "./registry-names.ts";
+import { Difficulty } from "./change.ts";
+import { Releases } from "./release.ts";
 import { Reason, reasonOf } from "./remediation-action.ts";
 import { type ScanReport, Verdict } from "./scan-report.ts";
 import { Severity } from "./severity.ts";
@@ -24,7 +22,7 @@ const everyVersion = AffectedRange.of({});
 
 
 function review(findings: Finding[], packagesChecked = 412): ScanReport {
-  return prioritize(findings, packagesChecked, [], npmVersionScheme, Releases.none());
+  return reportFrom(findings, packagesChecked, [], Releases.none());
 }
 
 function onlyAction(findings: Finding[]) {
@@ -75,7 +73,7 @@ describe("Requirement: Findings become actions", () => {
 
   test("the report keeps the packages checked, the distinct advisories and what was skipped", () => {
     const skipped = [skip(SkippedKind.Git, "left-pad")];
-    const report = prioritize([finding({ name: "a", id: "A" }), finding({ name: "b", id: "A" })], 120, skipped, npmVersionScheme, Releases.none());
+    const report = reportFrom([finding({ name: "a", id: "A" }), finding({ name: "b", id: "A" })], 120, skipped, Releases.none());
     assert.equal(report.packagesChecked, 120);
     assert.equal(distinctAdvisories(report), 1);
     assert.deepEqual(report.skipped, skipped);
@@ -281,7 +279,7 @@ describe("the report plans its changes from the ranked lists", () => {
   });
 
   test("both lists are planned with the registry's releases", () => {
-    const plan = (found: Finding) => prioritize([found], 1, [], npmVersionScheme, registry(REQUEST_RELEASES));
+    const plan = (found: Finding) => reportFrom([found], 1, [], registry(REQUEST_RELEASES));
     assert.deepEqual(plan(toughCookieViaRequest({ severity: Severity.High })).changes.map(line), ["override tough-cookie 2.4.3 → 4.1.3: tough-cookie"]);
     assert.deepEqual(plan(toughCookieViaRequest({ severity: Severity.Moderate })).canWaitChanges.map(line), ["override tough-cookie 2.4.3 → 4.1.3: tough-cookie"]);
   });
@@ -386,11 +384,5 @@ describe("Requirement: The verdict level", () => {
     const report = review([], 120);
     assert.equal(report.verdict, Verdict.Clean);
     assert.equal(report.criticalWaiting, 0);
-  });
-});
-
-describe("Requirement: Registry lookups are bounded", () => {
-  test("prioritize reviews under the default cap", () => {
-    assert.equal(prioritize([qsViaExpress()], 1, [], npmVersionScheme, Releases.none()).maxRegistryNames, MAX_REGISTRY_NAMES);
   });
 });
