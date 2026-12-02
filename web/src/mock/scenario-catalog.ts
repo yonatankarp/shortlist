@@ -3,7 +3,7 @@ import scenarios from "./scenarios.json";
 
 // Development only: the recorded scenarios, by name, and how to look one up.
 
-// The JSON's own types are wider than ScanView; a test fails when the file is not what the generator writes.
+// The JSON's own types are wider than ScanView; the generator writes it from Scenario values.
 export const SCENARIOS = scenarios as unknown as Readonly<Record<string, Scenario>>;
 
 export const NAMES: readonly string[] = Object.freeze(Object.keys(SCENARIOS));

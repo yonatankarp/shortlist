@@ -1,6 +1,6 @@
 // Writes web/src/mock/scenarios.json, the scans the page plays back in development with ?mock=<name>. Every
 // state is a real Scan walked the way the scan runner walks it and run through the real presenter, so the page
-// sees what the API sends. Run it with `npm run mock:scenarios`; a test fails when the committed file is stale.
+// sees what the API sends. The file is not committed: `npm run dev`, `npm test` and `npm run typecheck` run this first.
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gitHubAddressScheme } from "../src/adapters/inbound/github-address.ts";

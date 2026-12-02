@@ -9,11 +9,11 @@
   },
   "scripts": {
     "start": "node --env-file-if-exists=.env src/main.ts",
-    "dev": "vite web",
+    "dev": "npm run mock:scenarios && vite web",
     "build": "vite build web",
     "mock:scenarios": "node test/mock-scenarios.ts",
-    "test": "node --test \"src/**/*.test.ts\" \"test/**/*.test.ts\" && vitest run --root web",
-    "typecheck": "tsc && tsc -p src/domain && tsc -p web",
+    "test": "npm run mock:scenarios && node --test \"src/**/*.test.ts\" \"test/**/*.test.ts\" && vitest run --root web",
+    "typecheck": "npm run mock:scenarios && tsc && tsc -p src/domain && tsc -p web",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "devDependencies": {

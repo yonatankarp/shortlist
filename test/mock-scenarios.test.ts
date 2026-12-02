@@ -1,12 +1,11 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { gitHubAddressScheme } from "../src/adapters/inbound/github-address.ts";
 import { failureReasons } from "../src/adapters/inbound/http/run-phrase.ts";
 import type { ReportView } from "../src/adapters/inbound/http/present.ts";
 import { DataSource } from "../src/domain/failure.ts";
 import { RepoRef } from "../src/domain/repo-ref.ts";
-import { buildScenarios, SCENARIOS_FILE, scenariosJson } from "./mock-scenarios.ts";
+import { buildScenarios } from "./mock-scenarios.ts";
 
 const scenarios = buildScenarios();
 const ends = (name: string) => {
@@ -18,10 +17,6 @@ const ends = (name: string) => {
 const titlesOf = ({ start, doNow, thisWeek }: ReportView): string[] => [start, ...doNow, ...thisWeek].flatMap((change) => change?.title ?? []);
 
 describe("the page's mock scenarios", () => {
-  test("the committed file is what the generator writes", () => {
-    assert.equal(readFileSync(SCENARIOS_FILE, "utf8"), scenariosJson(), "web/src/mock/scenarios.json is stale: run npm run mock:scenarios");
-  });
-
   test("every failure reason the server can send has a scenario", () => {
     // Each kind's reason, and the unavailable one for every source; a kind that takes no source ignores it.
     const reasons = Object.values(failureReasons(RepoRef.of("example-org", "shop"), gitHubAddressScheme));
