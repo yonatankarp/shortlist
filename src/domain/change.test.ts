@@ -13,7 +13,6 @@ import { AffectedRange } from "./finding.ts";
 import { type AnyChange, Difficulty, Group, ChangeKind, OverrideChange, PackageChange, RefreshChange, shownPaths, UpdateChange, Releases } from "./change.ts";
 import { Severity } from "./severity.ts";
 
-
 const BSON = bsonViaMongodb();
 
 describe("Requirement: Each change has a difficulty", () => {
