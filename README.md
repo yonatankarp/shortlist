@@ -53,6 +53,9 @@ Each number is a whole number, digits only. An empty setting takes its default.
 
 For development, run `npm start` and `npm run dev` side by side: the page's development server forwards `/api` to port 3000. `npm run check` type-checks, tests and builds, and CI also runs `npm audit`.
 
+**Trying the page states.** Run `npm run dev` alone, with no API running, and open `http://localhost:5173/?mock`. A small "Mock · dev" toolbar floats over the real page, bottom left, and folds to a pill. Choosing a scan in it, grouped as finished, failed and other, plays it on the page at once, with nothing to type; it also sets the speed (1×, 2× or 4×), jumps to the start page, any step or the end, replays, and turns mock mode off. The address carries what it shows, `?mock=<name>&speed=<n>&at=<step|end>`, so a link or a reload lands on the same screen: `/?mock=typical-repo&at=end` is that review, `/?mock=no-lockfile&at=end` that failure, `/?mock=typical-repo&at=3` step 3, held. Typing a URL and pressing Scan plays the chosen scan, or the first one.
+The scans are built by the real domain and presenter with `npm run mock:scenarios`, a test fails when `web/src/mock/scenarios.json` is stale, and the production build leaves them out.
+
 **Production needs auth.** There is no login. The server listens on 127.0.0.1 only, so other machines cannot connect, and it answers 403 with `{ "message" }` to any request whose `Host` header is not `127.0.0.1`, `localhost` or `[::1]` at the port it listens on, in any letter case, so a web page elsewhere cannot reach it by pointing its own host name at this machine. Before it runs anywhere else, it needs authentication in front of it.
 
 ### API
