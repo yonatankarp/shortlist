@@ -149,6 +149,12 @@ input {
   opacity: 0.5;
   cursor: default;
 }
+.btn.big {
+  height: 44px;
+  padding: 0 var(--s3);
+  font-size: 16px;
+  border-radius: var(--r-m);
+}
 
 /* Frame: a slim bar, a band that carries the screen's heading, and a wide work area. */
 .wrap {
@@ -948,6 +954,137 @@ h1 {
   justify-content: space-between;
   gap: var(--s3);
 }
+.title {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.count {
+  color: var(--label-2);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+/* While it runs, the count sits on the heading's baseline. */
+.count[role="status"] {
+  align-self: flex-end;
+  padding-bottom: 6px;
+}
+.meter {
+  margin-top: var(--s3);
+  display: grid;
+  grid-auto-flow: column; /* one part per step, however many steps there are */
+  grid-auto-columns: 1fr;
+  gap: 4px;
+}
+.meter span {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--fill);
+}
+.meter .on {
+  background: var(--accent);
+}
+.meter.ok .on {
+  background: var(--ok);
+}
+.meter .bad {
+  background: var(--sev-critical);
+}
+.meter .half {
+  position: relative;
+  overflow: hidden;
+}
+.meter .half::after {
+  content: "";
+  position: absolute;
+  inset: 0 55% 0 0;
+  background: var(--accent);
+}
+.work-plain {
+  padding-top: var(--s4);
+  padding-bottom: var(--s8);
+}
+.steps {
+  max-width: 640px;
+}
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-height: 52px;
+  padding: 12px var(--s2);
+}
+.steps .is-done {
+  color: var(--label-2);
+}
+.steps .is-now,
+.steps .is-fail {
+  font-weight: 600;
+}
+.steps .is-todo {
+  color: var(--label-3);
+}
+.foot {
+  margin-top: var(--s2);
+  padding-left: var(--s2);
+  font-size: 14px;
+  color: var(--label-2);
+}
+.reason {
+  margin-top: var(--s3);
+  max-width: 640px;
+  padding: 0 var(--s2);
+  font-size: 17px;
+  line-height: 1.55;
+}
+.actions {
+  margin-top: var(--s2);
+  padding: 0 var(--s2);
+}
+.work-plain .error {
+  padding: 0 var(--s2);
+}
+
+/* Progress marks */
+.mark {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+}
+.mark svg {
+  stroke-width: 3;
+}
+.mark.done {
+  background: var(--ok);
+  font-size: 13px;
+}
+.mark.todo {
+  border: 1.5px solid var(--label-3);
+}
+.mark.now {
+  border: 2.5px solid var(--fill);
+  border-top-color: var(--accent);
+  border-right-color: var(--accent);
+  animation: spin 0.9s linear infinite;
+}
+.mark.fail {
+  background: var(--sev-critical);
+  font-size: 15px;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
 
 /* The end of a scan: a check (finished) or an X in a calm grey circle (failed) that draws itself once. */
 .seal {
@@ -994,6 +1131,11 @@ h1 {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* No rotation: a slow fade of a full ring instead. */
+  .mark.now {
+    border-color: var(--accent);
+    animation: pulse 2s ease-in-out infinite;
+  }
   .seal,
   .seal path {
     animation: none;

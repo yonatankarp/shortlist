@@ -1,5 +1,5 @@
 // Queries and fakes the page tests share. Not a test file itself, and only tests import it, so the build never holds it.
-import { act, fireEvent, screen } from "@testing-library/react";
+import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { ScanView } from "../../src/adapters/inbound/http/present.ts";
 import type { ScanApi } from "./api.ts";
 
@@ -14,6 +14,10 @@ export function submitUrl(url: string): void {
   fireEvent.change(screen.getByLabelText("GitHub repository URL"), { target: { value: url } });
   fireEvent.click(screen.getByRole("button", { name: "Scan" }));
 }
+
+// The run's steps, and each one's mark: done (a check), now (the spinner), fail (an X) or todo (an empty circle).
+export const steps = (): HTMLElement[] => within(screen.getByRole("list", { name: "Steps" })).getAllByRole("listitem");
+export const marks = (): (string | undefined)[] => steps().map((item) => [...(item.querySelector(".mark")?.classList ?? [])].find((name) => name !== "mark"));
 
 // One stream the page follows, and whether the page stopped it.
 type Watcher = { readonly id: string; readonly onScan: (scan: ScanView) => void; readonly onGone: () => void; closed: boolean };
