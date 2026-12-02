@@ -2,6 +2,8 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import type { ScanView } from "../../src/adapters/inbound/http/present.ts";
 import type { ScanApi } from "./api.ts";
+import { SCENARIOS } from "./mock/scenario-catalog.ts";
+import type { Scenario } from "./mock/scenario.ts";
 
 // The proportion bar's parts, in order.
 export const barParts = (): HTMLElement[] => [...screen.getByRole("img").children] as HTMLElement[];
@@ -61,4 +63,27 @@ export class FakeScanApi implements ScanApi {
   gone(): void {
     act(() => this.#open().onGone());
   }
+}
+
+// A scan as a watcher's line: its status and its step, "-" before the first.
+export const statusStep = (scan: ScanView): string => `${scan.status} ${scan.stepIndex ?? "-"}`;
+
+// Mock mode's scenario by its name; a name there is none of is a mistake in the test.
+export function scenario(name: string): Scenario {
+  const found = SCENARIOS[name];
+  if (!found) throw new Error(`no scenario ${name}`);
+  return found;
+}
+
+// The scan a scenario starts.
+export function scanOf(name: string): ScanView {
+  const first = scenario(name).states[0];
+  if (!first || !("scan" in first)) throw new Error(`${name} has no scan`);
+  return first.scan;
+}
+
+// The review's headline at a scenario's end, if it ends with one.
+export function headlineOf(name: string): string | undefined {
+  const last = scenario(name).states.at(-1);
+  return last && "scan" in last ? last.scan.report?.headline : undefined;
 }
