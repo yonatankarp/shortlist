@@ -5,15 +5,15 @@ Shortlist in C4 levels: an overview, then the system in its context, its contain
 ## Overview
 
 ```mermaid
-flowchart TD
+flowchart LR
   lead["Engineering lead"] --> page["Page"]
   page -->|HTTP, events| http
   subgraph server["Server"]
-    direction TB
+    direction LR
     http["HTTP adapter"] --> service["ScanService"]
     service --> runner["ScanRunner"]
-    runner --> domain["Domain"]
     runner --> ports["Ports"]
+    runner --> domain["Domain"]
     ports -.-|implemented by| adapters["Outbound adapters"]
   end
   adapters --> outside
@@ -42,15 +42,19 @@ Zoom in: [context](#context)
 ## Context
 
 ```mermaid
-flowchart TD
+flowchart LR
   lead["Engineering lead"] -->|pastes a URL| shortlist["Shortlist"]
-  shortlist -->|reads from| outside
+  shortlist -->|reads the lockfile| github
+  shortlist -->|looks up advisories| osv
+  shortlist -->|loads the catalog| kev
+  shortlist -->|reads releases| npm
+  shortlist -->|asks to reword| model
   subgraph outside["Outside systems"]
-    direction TB
-    github["GitHub"] ~~~ osv["OSV.dev"]
-    osv ~~~ kev["CISA KEV"]
-    kev ~~~ npm["npm registry"]
-    npm ~~~ model["Model server (optional)"]
+    github["GitHub"]
+    osv["OSV.dev"]
+    kev["CISA KEV"]
+    npm["npm registry"]
+    model["Model server (optional)"]
   end
   classDef person fill:#08427b,color:#fff
   classDef system fill:#08427b,color:#fff
@@ -69,10 +73,10 @@ Zoom in: [containers](#containers)
 ## Containers
 
 ```mermaid
-flowchart TD
+flowchart LR
   lead["Engineering lead"] --> page
   subgraph shortlist["Shortlist"]
-    direction TB
+    direction LR
     page["Page (React)"] -->|HTTP, events| server["Server (Fastify, Node)"]
     server --> scans["Scan repository (in memory)"]
   end
@@ -101,14 +105,14 @@ Zoom in: [components](#components)
 ## Components
 
 ```mermaid
-flowchart TD
+flowchart LR
   page["Page"] -->|HTTP, events| http
   subgraph server["Server"]
-    direction TB
+    direction LR
     http["HTTP adapter"] -->|start, get, watch| service["ScanService"]
     service -->|runs| runner["ScanRunner"]
-    runner -->|ranks, plans| domain["Domain"]
     runner -->|reads, saves| ports["Ports"]
+    runner -->|ranks, plans| domain["Domain"]
     ports -.-|implemented by| adapters["Outbound adapters"]
   end
   classDef part fill:#438dd5,color:#fff
