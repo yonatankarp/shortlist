@@ -1,7 +1,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { ended, FIRST_ID, NO_SCAN_HAS_THIS_ID, type Setup, setup } from "../../../../test/application-support.ts";
-import { EXAMPLE_ADDRESSES } from "../../../../test/domain-support.ts";
+import { FIRST_ID, NO_SCAN_HAS_THIS_ID } from "../../../../test/application-fakes.ts";
+import { ended, type Setup, setup } from "../../../../test/application-support.ts";
+import { EXAMPLE_ADDRESSES } from "../../../../test/example-addresses.ts";
 import { type Api, builtPage, events, EXPRESS_URL, read, start, statesOf, withHost } from "../../../../test/server-support.ts";
 import type { RepoAddressScheme } from "../../../domain/repo-ref.ts";
 import { gitHubAddressScheme } from "../github-address.ts";

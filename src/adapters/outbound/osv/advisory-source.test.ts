@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { dependency, RecordingLogger } from "../../../../test/application-support.ts";
-import { rangesOf } from "../../../../test/domain-support.ts";
+import { RecordingLogger } from "../../../../test/application-fakes.ts";
+import { dependency, rangesOf } from "../../../../test/domain-support.ts";
 import { FakeFetch, json, noAnswer, type Route } from "../../../../test/http-support.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
 import { DependencyAdvisories } from "../../../domain/advisory-record.ts";

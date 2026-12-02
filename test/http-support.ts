@@ -30,9 +30,16 @@ export class FakeFetch {
   }) as typeof fetch;
 }
 
+// The one address the request helpers' tests ask, and a fetch that answers it by `route`.
+export const SOURCE_URL = "https://source.example/data";
+export const fakeOf = (route: Route): FakeFetch => new FakeFetch({ [SOURCE_URL]: route });
+
 export const json = (body: unknown, status = 200, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json", ...headers } });
 
 // Never answers, but gives up when the request's signal aborts, as fetch does.
 export const noAnswer: Route = ({ signal }) =>
   new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason), { once: true }));
+
+// A body whose stream fails as soon as it is read, as a connection reset mid-body does.
+export const brokenBody = () => new Response(new ReadableStream({ start: (controller) => controller.error(new Error("reset")) }));

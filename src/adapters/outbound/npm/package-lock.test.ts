@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { RecordingLogger } from "../../../../test/application-support.ts";
+import { RecordingLogger } from "../../../../test/application-fakes.ts";
 import { registryTarball, summary } from "../../../../test/lockfile-support.ts";
 import { ScanFailure } from "../../../application/scan-failure.ts";
 import { FailureKind } from "../../../domain/failure.ts";
