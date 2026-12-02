@@ -33,7 +33,7 @@ import { malicious, registry } from "./domain-support.ts";
 import { APP, BSON, BULKY, BULKY_URGENT, BULKY_WAITING, LISTING, MODEL_LINES, MONGODB, NCONF, REFRESHED, SKIPPED, SWIG, TYPICAL, UGLIFY, UNDERSCORE } from "./mock-fixtures.ts";
 import { PACKAGES_CHECKED, scanIdOf } from "./page-fixtures.ts";
 
-export const SCENARIOS_FILE = join(import.meta.dirname, "..", "web", "src", "mock", "scenarios.json");
+const SCENARIOS_FILE = join(import.meta.dirname, "..", "web", "src", "mock", "scenarios.json");
 
 const LAST_STEP = STEPS.length - 1;
 
@@ -148,6 +148,6 @@ export function buildScenarios(): Record<string, Scenario> {
   };
 }
 
-export const scenariosJson = (): string => `${JSON.stringify(buildScenarios(), null, 2)}\n`;
+const scenariosJson = (): string => `${JSON.stringify(buildScenarios(), null, 2)}\n`;
 
 if (import.meta.main) writeFileSync(SCENARIOS_FILE, scenariosJson());
