@@ -25,3 +25,9 @@ describe("requiresIn", () => {
     assert.deepEqual([...requiresIn(ENTRY, ENTRY_LISTS)], [["a", "^1.0.0"], ["odd", undefined], ["b", "~1.2.0"]]);
   });
 });
+
+describe("the dependency lists", () => {
+  test("cannot be changed", () => {
+    assert.ok([ROOT_LISTS, ENTRY_LISTS].every(Object.isFrozen));
+  });
+});
