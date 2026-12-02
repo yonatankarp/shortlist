@@ -26,6 +26,6 @@ describe("isRefresh", () => {
     assert.equal(isRefresh(nested(["^1.2.5", "^1.2.0"]), npmVersionScheme), true);
     assert.equal(isRefresh(nested(["^1.2.5", "1.2.5"]), npmVersionScheme), false);
     assert.equal(isRefresh(nested([]), npmVersionScheme), false);
-    assert.equal(isRefresh(actionFor(finding({ name: "nofix", ranges: [AffectedRange.of({})] })), npmVersionScheme), false);
+    assert.equal(isRefresh(actionFor(finding({ name: "nofix", wanted: ["^1.0.0"], ranges: [AffectedRange.of({})] })), npmVersionScheme), false);
   });
 });
