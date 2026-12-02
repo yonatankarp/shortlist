@@ -2,9 +2,6 @@ import {
   type AnyChange,
   type ChangeFields,
   type ChangeItem,
-  type ClimbCases,
-  Climber,
-  ClimbKind,
   Group,
   OverrideChange,
   PackageChange,
@@ -13,6 +10,7 @@ import {
   UpdateChange,
   type Urgency,
 } from "./change.ts";
+import { type ClimbCases, Climber, ClimbKind } from "./climber.ts";
 import { packageKey } from "./finding.ts";
 import { type Path, pathOf } from "./lockfile.ts";
 import { isRefresh, type RemediationAction } from "./remediation-action.ts";
