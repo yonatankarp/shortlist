@@ -322,7 +322,7 @@ h1 {
   padding: 10px 12px 10px var(--s2);
 }
 .changes .row .t {
-  flex: none;
+  flex: 0 1 auto; /* the last resort: an ellipsis, so the row never grows past its card */
   max-width: 60%;
 }
 .changes .row:has(.dot.critical) .t {
@@ -349,6 +349,37 @@ h1 {
 .risk .dot {
   width: 8px;
   height: 8px;
+}
+/* The column of lists decides the row's form, not the window: the lists are narrow on a phone and beside Start here. */
+.stack {
+  container-type: inline-size;
+}
+/* Compact row: only the risk's dot, no "fixes …", the short difficulty. 600px: the risk (66px), the long tag (158px),
+   the chevron, gaps and padding take about 316px, a title with both versions about 270px, and a folded list sits 16px in. */
+@container (max-width: 600px) {
+  .tag .short {
+    display: inline;
+  }
+  .changes .row .t {
+    flex: 1;
+    max-width: none;
+  }
+  .row .fx {
+    display: none;
+  }
+  .risk {
+    width: auto;
+  }
+  /* Clipped, not removed: screen readers still hear the risk and the long difficulty. */
+  .risk span,
+  .tag .long {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
 }
 .label.head {
   display: flex;
@@ -1178,7 +1209,8 @@ h1 {
   }
 }
 
-/* Phone: one column, rows on one line, the short chip in place of the long one. */
+/* Phone: one column, rows on one line, the start page's example with its short chip. Review rows go compact by the
+   width of their column, above. */
 @media (max-width: 600px) {
   /* Sides only: each screen keeps its own top and bottom padding. */
   .wrap {
@@ -1218,18 +1250,7 @@ h1 {
   .tag .short {
     display: inline;
   }
-  .changes .row .t {
-    flex: 1;
-    max-width: none;
-  }
-  .row .fx {
-    display: none;
-  }
-  .risk {
-    width: auto;
-  }
-  /* Clipped, not removed: screen readers still hear the risk and the long difficulty. */
-  .risk span,
+  /* Clipped, not removed: screen readers still hear the long difficulty. */
   .tag .long {
     position: absolute;
     width: 1px;
