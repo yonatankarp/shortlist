@@ -10,16 +10,12 @@ afterEach(cleanup);
 describe("useStart", () => {
   test("starts a scan of the URL given and hands the started scan on, staying busy until the page follows it", async () => {
     const started = queued();
-    const urls: string[] = [];
     const handed: ScanView[] = [];
-    const api = new FakeScanApi(async (url) => {
-      urls.push(url);
-      return started;
-    });
+    const api = new FakeScanApi(async () => started);
     const { result } = renderHook(() => useStart({ api, onStarted: (scan) => handed.push(scan) }));
     expect([result.current.busy, result.current.error]).toEqual([false, undefined]);
     await act(() => result.current.start("github.com/expressjs/express"));
-    expect([urls, handed]).toEqual([["github.com/expressjs/express"], [started]]);
+    expect([api.started, handed]).toEqual([["github.com/expressjs/express"], [started]]);
     expect(result.current.busy).toBe(true);
   });
 
