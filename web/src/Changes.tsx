@@ -20,8 +20,8 @@ export function ChangeRows({ changes }: ChangeRowsProps) {
 
 type ChangeProps = { readonly change: ChangeView };
 
-// A change's risk, title, what it fixes and how hard it is. On a phone the risk is only its dot and the difficulty
-// its short form; screen readers always hear the words.
+// A change's risk, title, what it fixes and how hard it is. When the list is narrow the risk is only its dot and the
+// difficulty its short form; screen readers always hear the words.
 function RowLabel({ change }: ChangeProps) {
   return (
     <>
