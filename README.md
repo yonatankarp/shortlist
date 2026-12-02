@@ -27,7 +27,7 @@ npm ci --ignore-scripts
 npm run dev      # then open http://localhost:5173/?mock
 ```
 
-A small "Mock · dev" toolbar floats over the real page. It plays 27 recorded scans: finished, failed and other. It sets the speed, jumps to any step or the end, and replays. The address holds what it shows, so a link lands on the same screen. The scans are built by the real domain and presenter (`npm run mock:scenarios`), a test fails when they are stale, and the production build leaves them out.
+A small "Mock · dev" toolbar floats over the real page. It plays 27 recorded scans: finished, failed and other. It sets the speed, jumps to any step or the end, and replays. The address holds what it shows, so a link lands on the same screen. The scans are generated, not committed: `npm run dev`, `npm test` and `npm run typecheck` build them with the real domain and presenter first, and the production build leaves them out.
 
 ### Settings
 
