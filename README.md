@@ -27,7 +27,7 @@ Without a built page, `npm start` serves the API alone and says so.
 
 ### Configuration
 
-`npm start` reads `.env` if there is one; `.env.example` lists every setting. All of them are optional. `src/config.ts` reads them once, at startup: a value that is not allowed stops the server from starting, with an error that names the variable and what it allows.
+`npm start` reads `.env` if there is one; `.env.example` lists every setting. All of them are optional. They are read once, at startup: `src/config.ts` reads every setting but the three `LLM_*` ones, which `chatCompletionsConfig` in `src/adapters/outbound/llm/chat-completions-config.ts` reads from the environment `config.ts` hands it. A value that is not allowed stops the server from starting, with an error that names the variable and what it allows.
 
 | Setting | Default | Allowed | What it does |
 |---|---|---|---|
@@ -85,7 +85,7 @@ flowchart TD
 ```
 
 - Green is the domain: the rules, which import nothing from the other layers.
-- `App` is the page in `web/`. It imports only types, and only from the HTTP adapter.
+- `App` is the page in `web/`. Every file in `web/` imports from `src/` only types, and only from the HTTP adapter.
 - `buildServer` is the HTTP adapter. `ScanService` and `ScanRunner` are the application: the use cases, which reach the outside only through the ports in `ports.ts`.
 - Shortlist reads GitHub only today. `buildServer` reads a pasted repository URL, and writes each repository's address back, with the `RepoAddressScheme` it is given, and `main.ts` gives it `gitHubAddressScheme`. Another host needs its own `RepoAddressScheme`, and its own `LockfileSource` in place of `GitHubLockfileSource`.
 - `main.ts`, the composition root, is the only place adapters are wired to the use cases.
@@ -241,7 +241,7 @@ flowchart TD
 - Green is what the page calls.
 - `start` saves a queued scan and answers at once; `run` goes on in the background.
 - The steps, in order: reading package-lock.json, looking up advisories, checking known exploited, finding the right updates, ranking, and writing the summary. The runner saves the scan as it enters each one.
-- Each save reaches the event stream through `watch`. The page shows each step as it comes, then the `Review` once the scan completes.
+- Each save reaches the event stream through `watch`. The page shows each step as it comes. Once the scan completes, it shows "Scan complete" for a moment (`BEAT`), then the `Review`.
 
 ### A scan's states
 
@@ -297,7 +297,7 @@ flowchart TD
 - **How a package got in.** An indirect package shows its shortest path from a direct dependency, for example "via request → qs, and 2 other ways", where the number counts the other direct dependencies it comes in through on that change.
 - **"May need code changes"** marks an update across a major version, across a minor version below 1.0.0, or from any 0.0.x version, as npm's caret ranges read them: `^0.0.8` allows only 0.0.8.
 - **The verdict** is critical, high, nothing urgent or clean. The headline says what to do: "Remove 1 malicious package, then make 12 updates", "Make 3 updates", "Nothing urgent: 5 updates can wait", or "No known issues in 120 packages checked". When the verdict is not critical, the band also says how many critical advisories wait because they are only used in development.
-- **Nothing is dropped silently.** Lockfile entries that are links, git or file dependencies, or have a version that cannot be read, and advisories that are withdrawn, have ranges that cannot be read, or whose details OSV.dev cannot find, are logged, returned by the API and shown on the page, each with its reason.
+- **Nothing is dropped silently.** Lockfile entries that are links, git, file or tarball dependencies, or have a version that cannot be read, and advisories that are withdrawn, have ranges that cannot be read, or whose details OSV.dev cannot find, are logged, returned by the API and shown on the page, each with its reason.
 - **The plan.** Behind the "Plan" disclosure, 1 to 5 short lines frame the work, built from the report and its changes alone, so they are right with no model:
   - **Today:** remove a malicious package and rotate CI secrets, or fix what is exploited, or else the first change;
   - **Quick wins:** what one `npm update` fixes, and how many updates drop in;
@@ -324,9 +324,9 @@ flowchart TD
   - `src/adapters` translates each outside format (GitHub, the npm lockfile, OSV.dev, KEV, the model, HTTP) into domain objects;
   - `src/main.ts` is the only place they are wired together;
   - the page in `web/` may import only types, and only from the HTTP adapter.
-- **Closed sets are sealed classes.** A change, a scan, a failure, a plan line and an advisory record are each an abstract class with one final class per kind and an `Any…` union of them. Each kind answers for itself what differs; where a switch over the kinds remains, it ends in `unreachable`, so a new kind does not compile until the switch handles it. Ordered decisions, such as the verdict, a change's difficulty and group, and the ranking, are named rule lists, where the first rule that applies wins.
+- **Closed sets are sealed classes,** such as a change, a scan, a failure, a plan line, an advisory record, a version, a climb and an HTTP outcome. Each is an abstract class with one final class per kind and an `Any…` union of them. Each kind answers for itself what differs; where a switch over the kinds remains, it ends in `unreachable`, so a new kind does not compile until the switch handles it. Ordered decisions, such as the verdict, a change's difficulty and group, and the ranking, are named rule lists, where the first rule that applies wins.
 - **Two runtime dependencies, Fastify and npm's own `semver`.** Node 26 runs the TypeScript directly, so the code uses only erasable syntax: no enums, namespaces or parameter properties. Named values are `as const` objects. Every dependency is pinned exactly, and `npm audit` reports 0.
-- **One place for settings.** `src/config.ts` reads every setting from the environment, once; each default is a named constant in its adapter or the domain. Product rules, such as how many changes Do now shows, stay constants.
+- **Settings are read once, at startup.** `src/config.ts` reads every setting from the environment but the three `LLM_*` ones, which `chatCompletionsConfig` in `src/adapters/outbound/llm/chat-completions-config.ts` reads from the environment `config.ts` hands it. Each default is a named constant in its adapter or the domain. Product rules, such as how many changes Do now shows, stay constants.
 - **Progress as server-sent events, through the repository.** The scan repository's `watch` calls each listener after a save, inside a guard that logs a failing listener, so a broken stream never fails a scan. The route sends the current state, then each change, and closes when the scan ends; the page closes its `EventSource` itself on the last state, so the browser does not reconnect. A stream that the browser closes before the last state, as when a restart lost the scan, shows that the scan is gone.
 - **One scan per repository at a time.** Starting a scan of a repository that has one under way returns that scan, with 200 instead of 202. The lookup and the save run with nothing in between, so two starts cannot both create one.
 - **The npm adapter merges and finds paths.** It resolves each entry's requirements the way Node does, walking up the nested `node_modules` folders, then searches breadth first from what the root and each workspace member list, through skipped entries too, for each package's shortest path. It emits one Dependency per name and version: direct when the root or a workspace member lists it, development only when every listing is, with its shortest way in from each direct dependency that reaches any of its keys (a tie goes to the first by name). A linked local folder, from a `file:` link or any lockfile key outside `node_modules`, counts as the project's own code, so what it declares is direct, as a workspace member's is.
@@ -335,7 +335,7 @@ flowchart TD
 - **OSV.dev in batches.** Queries go 1,000 per batch, the most OSV.dev accepts, with pagination, then each advisory's details once per scan, `OSV_DETAILS_AT_ONCE` at a time. An entry that lists exact versions instead of a range is read as one range per version, which is how a compromised release is published.
 - **Failures the customer can act on.** Each data source that fails gives its own reason: repository not found, no `package-lock.json`, an old lockfile version, GitHub rate limiting, or a source that is unavailable, which for OSV.dev and KEV includes one that refuses or rate-limits a request. An upstream error body is never read into a message or a log, and the names, versions and advisory ids that do go into a log line have their control characters removed. Logs are plain console lines; an unexpected error is logged whole, with its stack.
 - **In memory.** Scans live in a map and are lost on restart. Ids are UUIDv7s, and the API looks them up as raw strings, so a malformed id is simply not found.
-- **The presenter words everything.** Every change's title, what it fixes, its difficulty and short form, its npm instruction and note, every risk, path, warning, plain-words sentence, calm text, headline and the registry cap line is built on the server; the page adds only its own labels, such as "Start here", "Do now" and the counts. The page loads only its own files, under a content security policy of `default-src 'self'`.
+- **The presenter words everything.** Every change's title, what it fixes, its difficulty and short form, its npm instruction and note, every risk, path, warning, plain-words sentence, calm text, headline and the registry cap line is built on the server; the page adds only its own labels, such as "Start here", "Do now" and the counts. The page loads only its own files, under a content security policy that starts with `default-src 'self'` and also blocks framing (`frame-ancestors 'none'`), form posts to other sites (`form-action 'self'`) and a changed base URL (`base-uri 'none'`).
 - **Tests first.** Domain rules have plain unit tests, the application runs against hand-written fakes, adapters against recorded answers through a fake `fetch`, HTTP through `fastify.inject()`, and the page with Vitest and Testing Library. No test uses the network or a real model.
 
 ## Limitations
