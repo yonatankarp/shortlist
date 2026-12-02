@@ -13,13 +13,13 @@ C4Context
   System_Ext(kev, "CISA KEV", "Known exploited vulnerabilities")
   System_Ext(npm, "npm registry", "Releases and their ranges")
   System_Ext(model, "Model server", "Optional: chat completions")
-  Rel(lead, shortlist, "Pastes a repository URL")
-  Rel(shortlist, github, "Reads package-lock.json")
+  Rel(lead, shortlist, "Pastes a URL")
+  Rel(shortlist, github, "Reads the lockfile")
   Rel(shortlist, osv, "Looks up advisories")
   Rel(shortlist, kev, "Loads the catalog")
   Rel(shortlist, npm, "Reads releases")
-  Rel(shortlist, model, "Asks to reword the plan")
-  UpdateLayoutConfig($c4ShapeInRow="1", $c4BoundaryInRow="1")
+  Rel(shortlist, model, "Asks to reword")
+  UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="1")
 ```
 
 - The engineering lead pastes a public GitHub repository and reads the review.
@@ -68,7 +68,7 @@ C4Component
   Rel(page, http, "HTTP, events")
   Rel(http, service, "start, get, watch")
   Rel(service, runner, "Runs the queued scan")
-  Rel(runner, domain, "Ranks, plans, reports")
+  Rel(runner, domain, "Ranks, plans")
   Rel(runner, ports, "Reads, saves")
   Rel(adapters, ports, "Implement")
   UpdateLayoutConfig($c4ShapeInRow="1", $c4BoundaryInRow="1")
