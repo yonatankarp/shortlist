@@ -53,12 +53,6 @@ export class OtherVersion extends Version<typeof VersionKind.Other> {
 // Every kind of version. A switch over it whose default takes `never` stops compiling when a kind is added.
 export type AnyVersion = SemverVersion | OtherVersion;
 
-// Orders strings by UTF-16 code units, the same on every machine, unlike localeCompare.
-export function compareText(a: string, b: string): number {
-  if (a < b) return -1;
-  return a > b ? 1 : 0;
-}
-
 // Whether a version is in a range: in it, out of it, or unread when the scheme does not read the range.
 export const InRange = { Yes: "yes", No: "no", Unread: "unread" } as const;
 export type InRange = (typeof InRange)[keyof typeof InRange];

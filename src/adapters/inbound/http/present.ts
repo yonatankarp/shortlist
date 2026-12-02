@@ -36,6 +36,7 @@ import {
   verdictNote,
 } from "./phrase.ts";
 import { planText } from "./plan-phrase.ts";
+import { skipReason } from "../../skip-reason.ts";
 
 // What GET /api/scans/:id answers and the event stream sends, as the page reads it. Plain frozen objects built field
 // by field: JSON.stringify of a domain object drops its getters and prints a Version as an object. A value that does
@@ -170,7 +171,8 @@ function presentChanges({ changes }: ScanReport): ChangeListsView {
   };
 }
 
-const presentSkippedItem = ({ subject, reason }: Skipped): SkippedItemView => Object.freeze({ subject, reason });
+const presentSkippedItem = (skipped: Skipped): SkippedItemView =>
+  Object.freeze({ subject: skipped.subject, reason: skipReason(skipped) });
 
 // Grouped by kind, in the order each kind first appears.
 function presentSkipped({ skipped }: ScanReport): readonly SkippedGroupView[] {

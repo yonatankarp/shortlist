@@ -14,7 +14,8 @@ import {
 } from "../../../domain/failure.ts";
 import type { Finding } from "../../../domain/finding.ts";
 import { Releases } from "../../../domain/change.ts";
-import { rankActions, reportOf as cappedReportOf } from "../../../domain/prioritize.ts";
+import { reportOf as cappedReportOf } from "../../../domain/build-report.ts";
+import { rankActions } from "../../../domain/prioritize.ts";
 import { RepoRef } from "../../../domain/repo-ref.ts";
 import { STEPS } from "../../../domain/scan.ts";
 import { Severity } from "../../../domain/severity.ts";

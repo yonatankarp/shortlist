@@ -16,6 +16,7 @@ import { eachAtMost } from "../at-once.ts";
 import { discard, type Fetch, getJson, readJson, send, type SendOptions, unavailable } from "../http.ts";
 import { isRecord } from "../json.ts";
 import { printable } from "../printable.ts";
+import { skipReason } from "../../skip-reason.ts";
 import { npmVersionScheme } from "../npm/version-scheme.ts";
 
 // The defaults of the limits config.ts reads from OSV_TIMEOUT_MS and OSV_DETAILS_AT_ONCE.
@@ -103,7 +104,7 @@ export class OsvAdvisorySource implements AdvisorySource {
   #matchOne({ dependency, records }: Listing): DependencyAdvisories {
     const matched = DependencyAdvisories.read(dependency, records);
     for (const { id, kind } of matched.skipped) {
-      this.#logger.warn(`Skipped ${printable(id)} for ${printable(dependency.name)}: ${skip(kind, id).reason}.`);
+      this.#logger.warn(`Skipped ${printable(id)} for ${printable(dependency.name)}: ${skipReason(skip(kind, id))}.`);
     }
     return matched;
   }

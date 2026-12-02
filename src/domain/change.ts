@@ -316,16 +316,10 @@ export const shownPaths = ({ action, paths }: ChangeItem): readonly Path[] =>
 
 // Every range declared for it admits its target, so refreshing package-lock.json fixes it everywhere.
 // shortcut: npm picks the highest version in range, which is taken to be clean when the lowest fixed one is in range.
-const isRefresh = ({ to, wanted }: RemediationAction, scheme: VersionScheme): boolean =>
+export const isRefresh = ({ to, wanted }: RemediationAction, scheme: VersionScheme): boolean =>
   to !== undefined && wanted.length > 0 && wanted.every((range) => scheme.satisfies(to, range) === InRange.Yes);
 
 const NO_NAMES: readonly string[] = Object.freeze([]);
-
-// The names whose releases the changes need: those on the ways of indirect actions a refresh does not fix.
-export function registryNames(actions: readonly RemediationAction[], scheme: VersionScheme): string[] {
-  const climbing = actions.filter((action) => action.to && !action.direct && !isRefresh(action, scheme));
-  return [...new Set(climbing.flatMap(({ ways }) => ways.flatMap(pathOf)))];
-}
 
 // Where a walk up a way ends: see Climber.climb.
 const ClimbKind = { Refresh: "refresh", Update: "update", None: "none", Unknown: "unknown", PastCap: "past cap" } as const;
