@@ -4,11 +4,8 @@
 import { DEFAULT_PORT } from "./adapters/inbound/http/server.ts";
 import { GITHUB_TIMEOUT_MS } from "./adapters/outbound/github/lockfile-source.ts";
 import { KEV_TIMEOUT_MS } from "./adapters/outbound/kev/exploited-catalog.ts";
-import {
-  CHAT_TIMEOUT_MS,
-  type ChatCompletionsConfig,
-  chatCompletionsConfig,
-} from "./adapters/outbound/llm/chat-completions.ts";
+import { CHAT_TIMEOUT_MS } from "./adapters/outbound/llm/chat-completions.ts";
+import { type ChatCompletionsConfig, chatCompletionsConfig } from "./adapters/outbound/llm/chat-completions-config.ts";
 import { REGISTRY_CACHE_MS, REGISTRY_CACHE_NAMES } from "./adapters/outbound/in-memory/release-cache.ts";
 import { REGISTRY_AT_ONCE, REGISTRY_TIMEOUT_MS } from "./adapters/outbound/npm/registry.ts";
 import { DETAILS_AT_ONCE, OSV_TIMEOUT_MS } from "./adapters/outbound/osv/advisory-source.ts";
