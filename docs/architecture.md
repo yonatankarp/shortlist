@@ -1,29 +1,67 @@
 # Architecture
 
-Shortlist in three C4 levels: the system in its context, its containers, and the components of the server.
+Shortlist in C4 levels: an overview, then the system in its context, its containers, and the components of the server. Dark blue is Shortlist and its user, light blue its parts, grey the systems outside it, and green the domain.
+
+## Overview
+
+```mermaid
+flowchart TD
+  lead["Engineering lead"] --> page["Page"]
+  page -->|HTTP, events| http
+  subgraph server["Server"]
+    direction TB
+    http["HTTP adapter"] --> service["ScanService"]
+    service --> runner["ScanRunner"]
+    runner --> domain["Domain"]
+    runner --> ports["Ports"]
+    ports -.-|implemented by| adapters["Outbound adapters"]
+  end
+  adapters --> outside
+  subgraph outside["Outside systems"]
+    direction TB
+    github["GitHub"] ~~~ osv["OSV.dev"]
+    osv ~~~ kev["CISA KEV"]
+    kev ~~~ npm["npm registry"]
+    npm ~~~ model["Model server (optional)"]
+  end
+  classDef person fill:#08427b,color:#fff
+  classDef part fill:#438dd5,color:#fff
+  classDef external fill:#999999,color:#fff
+  classDef domain fill:#c8f0c8,color:#000
+  class lead person
+  class page,http,service,runner,ports,adapters part
+  class github,osv,kev,npm,model external
+  class domain domain
+```
+
+- The engineering lead uses the page, which starts and follows a scan through the server's HTTP adapter.
+- `ScanRunner` runs the scan on the domain's rules. It reaches the outside only through the ports in `ports.ts`, which the outbound adapters implement, each against one outside system.
+
+Zoom in: [context](#context)
 
 ## Context
 
 ```mermaid
-C4Context
-  Person(lead, "Engineering lead", "Wants the dependency updates to make first")
-  System(shortlist, "Shortlist", "Turns a scan into a shortlist")
-  System_Ext(github, "GitHub", "The repository and its lockfile")
-  System_Ext(osv, "OSV.dev", "Advisories per package version")
-  System_Ext(kev, "CISA KEV", "Known exploited vulnerabilities")
-  System_Ext(npm, "npm registry", "Releases and their ranges")
-  System_Ext(model, "Model server", "Optional: chat completions")
-  Rel(lead, shortlist, "Pastes a URL")
-  Rel(shortlist, github, "Reads the lockfile")
-  Rel(shortlist, osv, "Looks up advisories")
-  Rel(shortlist, kev, "Loads the catalog")
-  Rel(shortlist, npm, "Reads releases")
-  Rel(shortlist, model, "Asks to reword")
-  UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="1")
+flowchart TD
+  lead["Engineering lead"] -->|pastes a URL| shortlist["Shortlist"]
+  shortlist -->|reads from| outside
+  subgraph outside["Outside systems"]
+    direction TB
+    github["GitHub"] ~~~ osv["OSV.dev"]
+    osv ~~~ kev["CISA KEV"]
+    kev ~~~ npm["npm registry"]
+    npm ~~~ model["Model server (optional)"]
+  end
+  classDef person fill:#08427b,color:#fff
+  classDef system fill:#08427b,color:#fff
+  classDef external fill:#999999,color:#fff
+  class lead person
+  class shortlist system
+  class github,osv,kev,npm,model external
 ```
 
 - The engineering lead pastes a public GitHub repository and reads the review.
-- Shortlist reads the lockfile from GitHub, advisories from OSV.dev, the exploited list from CISA KEV and releases from the npm registry.
+- Shortlist reads the lockfile from GitHub, advisories from OSV.dev, the exploited list from CISA KEV, and from the npm registry the releases a fix needs.
 - The model server is optional: any server that speaks the chat completions API, asked only with `LLM_MODEL` set.
 
 Zoom in: [containers](#containers)
@@ -31,47 +69,52 @@ Zoom in: [containers](#containers)
 ## Containers
 
 ```mermaid
-C4Container
-  Person(lead, "Engineering lead")
-  System_Boundary(shortlist, "Shortlist") {
-    Container(page, "Page", "React", "web/")
-    Container(server, "Server", "Fastify, Node", "src/")
-    ContainerDb(scans, "Scan repository", "In memory", "InMemoryScanRepository")
-  }
-  System_Ext(outside, "Outside systems", "GitHub, OSV.dev, CISA KEV, npm")
-  Rel(lead, page, "Pastes a URL, reads the review")
-  Rel(page, server, "Starts and follows a scan", "HTTP, events")
-  Rel(server, scans, "Saves and watches scans")
-  Rel(server, outside, "Reads")
-  UpdateLayoutConfig($c4ShapeInRow="1", $c4BoundaryInRow="1")
+flowchart TD
+  lead["Engineering lead"] --> page
+  subgraph shortlist["Shortlist"]
+    direction TB
+    page["Page (React)"] -->|HTTP, events| server["Server (Fastify, Node)"]
+    server --> scans["Scan repository (in memory)"]
+  end
+  server -->|reads from| outside
+  subgraph outside["Outside systems"]
+    direction TB
+    github["GitHub"] ~~~ osv["OSV.dev"]
+    osv ~~~ kev["CISA KEV"]
+    kev ~~~ npm["npm registry"]
+    npm ~~~ model["Model server (optional)"]
+  end
+  classDef person fill:#08427b,color:#fff
+  classDef part fill:#438dd5,color:#fff
+  classDef external fill:#999999,color:#fff
+  class lead person
+  class page,server,scans part
+  class github,osv,kev,npm,model external
 ```
 
 - **Page:** React, built by Vite into `web/dist`. It imports from `src/` only types, and only from the HTTP adapter.
 - **Server:** Fastify on Node, which runs the TypeScript directly. It serves the built page and the API on 127.0.0.1 only.
-- **Scan repository:** a map in the server's memory, so scans are lost on restart. Its `watch` feeds the server-sent events.
+- **Scan repository:** `InMemoryScanRepository`, a map in the server's memory, so scans are lost on restart. Its `watch` feeds the server-sent events.
 
 Zoom in: [components](#components)
 
 ## Components
 
 ```mermaid
-C4Component
-  Container(page, "Page", "React")
-  Container_Boundary(server, "Server") {
-    Component(http, "HTTP adapter", "buildServer", "Routes, events, presenter")
-    Component(service, "ScanService", "", "Starts and follows scans")
-    Component(runner, "ScanRunner", "", "Runs one scan")
-    Component(domain, "Domain", "src/domain", "The rules")
-    Component(ports, "Ports", "ports.ts", "What the use cases call")
-    Component(adapters, "Outbound adapters", "src/adapters/outbound", "Fill the ports")
-  }
-  Rel(page, http, "HTTP, events")
-  Rel(http, service, "start, get, watch")
-  Rel(service, runner, "Runs the queued scan")
-  Rel(runner, domain, "Ranks, plans")
-  Rel(runner, ports, "Reads, saves")
-  Rel(adapters, ports, "Implement")
-  UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="1")
+flowchart TD
+  page["Page"] -->|HTTP, events| http
+  subgraph server["Server"]
+    direction TB
+    http["HTTP adapter"] -->|start, get, watch| service["ScanService"]
+    service -->|runs| runner["ScanRunner"]
+    runner -->|ranks, plans| domain["Domain"]
+    runner -->|reads, saves| ports["Ports"]
+    ports -.-|implemented by| adapters["Outbound adapters"]
+  end
+  classDef part fill:#438dd5,color:#fff
+  classDef domain fill:#c8f0c8,color:#000
+  class page,http,service,runner,ports,adapters part
+  class domain domain
 ```
 
 - **HTTP adapter** (`src/adapters/inbound/http`): `buildServer` holds the routes and the event stream, and the presenter words every title, risk and note.
@@ -79,32 +122,17 @@ C4Component
 - **Domain** (`src/domain`): the rules. It imports nothing from the other layers, and compiles with no Node or web globals.
 - `src/main.ts` is the only place the adapters are wired to the use cases. `test/architecture.test.ts` checks the import direction.
 
-### Outbound adapters
+## Outbound adapters
 
-```mermaid
-C4Component
-  Container_Boundary(outbound, "src/adapters/outbound") {
-    Component(github, "github", "GitHubLockfileSource", "LockfileSource")
-    Component(osv, "osv", "OsvAdvisorySource", "AdvisorySource")
-    Component(kev, "kev", "KevCatalog", "ExploitedCatalog")
-    Component(npm, "npm", "NpmRegistry", "PackageRegistry")
-    Component(llm, "llm", "ChatCompletionsSummarizer", "Summarizer")
-    Component(memory, "in-memory", "InMemoryScanRepository", "ScanRepository")
-  }
-  System_Ext(gh, "GitHub")
-  System_Ext(osvdev, "OSV.dev")
-  System_Ext(cisa, "CISA KEV")
-  System_Ext(registry, "npm registry")
-  System_Ext(model, "Model server")
-  Rel(github, gh, "package-lock.json")
-  Rel(osv, osvdev, "Advisories")
-  Rel(kev, cisa, "The catalog")
-  Rel(npm, registry, "Releases")
-  Rel(llm, model, "Optional")
-  UpdateLayoutConfig($c4ShapeInRow="1", $c4BoundaryInRow="1")
-```
+| Folder | Class | Outside system |
+|---|---|---|
+| `github` | `GitHubLockfileSource` | GitHub |
+| `osv` | `OsvAdvisorySource` | OSV.dev |
+| `kev` | `KevCatalog` | CISA KEV |
+| `npm` | `NpmRegistry` | npm registry |
+| `llm` | `ChatCompletionsSummarizer` | Model server (optional) |
+| `in-memory` | `InMemoryScanRepository` | None: the server's memory |
 
-- Each adapter fills the port under its name, such as `LockfileSource` for `GitHubLockfileSource`.
-- `github` parses the lockfile with `readPackageLock`, from the `npm` folder.
-- `npm` keeps releases between scans in `InMemoryReleaseCache`. A registry that cannot be read never fails a scan.
-- `llm`'s lines are kept only when they pass the grounding check. Otherwise the plan keeps its own words.
+- Each class implements one port in `ports.ts`: `LockfileSource`, `AdvisorySource`, `ExploitedCatalog`, `PackageRegistry`, `Summarizer` and `ScanRepository`.
+- `GitHubLockfileSource` parses the lockfile with `readPackageLock`, from the `npm` folder.
+- `NpmRegistry` keeps releases between scans in `InMemoryReleaseCache`. A registry that cannot be read never fails a scan.
