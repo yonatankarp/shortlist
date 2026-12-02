@@ -2,7 +2,7 @@
 
 Turns a dependency scan into a shortlist of what to fix first, and why.
 
-Paste the URL of a public [GitHub](https://github.com) repository with a `package-lock.json`. Shortlist checks every installed package against [OSV.dev](https://osv.dev), the [CISA known exploited vulnerabilities (KEV) catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) and the [npm registry](https://www.npmjs.com), and answers one question: which dependency updates to make first.
+Paste the URL of a public [GitHub](https://github.com) repository with a `package-lock.json`. Shortlist checks every installed package against [OSV.dev](https://osv.dev) and the [CISA known exploited vulnerabilities (KEV) catalog](https://www.cisa.gov/known-exploited-vulnerabilities-catalog), asks the [npm registry](https://www.npmjs.com) about the releases a fix needs, and answers one question: which dependency updates to make first.
 
 It is built for an engineering lead without a security team. A scanner report lists every advisory in every package. Shortlist lists the few Changes to make, each the dependency you actually change: refresh package-lock.json, update a direct dependency, or override a nested one. Each says how hard it is and what it fixes. Everything else waits under "Can wait".
 
@@ -31,7 +31,7 @@ All settings are optional. `npm start` reads `.env` if there is one. These are t
 | `LLM_BASE_URL` | A server that speaks the chat completions API. Defaults to `http://127.0.0.1:11434/v1`. |
 | `LLM_API_KEY` | Sent to that server. Refused over plain HTTP to another machine. |
 
-`.env.example` lists the rest: the port, timeouts, request limits and the registry cache. A value that is not allowed stops the server at startup, with an error that names the setting.
+`.env.example` lists the rest: the port, timeouts, request limits, the registry cache and cap, and the plan's line limits. A value that is not allowed stops the server at startup, with an error that names the setting.
 
 `npm run check` type-checks, tests and builds.
 
@@ -48,7 +48,7 @@ All settings are optional. `npm start` reads `.env` if there is one. These are t
 - **A Change is the dependency you change.** A nested package is fixed by a refresh when its ranges already allow the fix. Otherwise Shortlist climbs the direct dependency's releases to the lowest that brings a fixed version, as npm would resolve it. When none does, it suggests an override. Updates of one direct dependency merge.
 - **Fix first is narrow.** Only malicious packages, exploited advisories, and critical or high issues in runtime code. Malicious and exploited packages never wait, even when development only, because development tools run in CI next to secrets.
 - **Ranking is a list of rules.** The first rule that tells two actions apart wins: malicious, exploited, severity, runtime, direct, fix available, then name.
-- **One difficulty tag per Change:** "Remove", "Drop-in", "May need code changes" (a major, or a 0.x minor, is crossed) or "No fix yet".
+- **One difficulty tag per Change:** "Remove", "Drop-in", "May need code changes" (a major, a 0.x minor or any 0.0.x change is crossed) or "No fix yet".
 - **Plain words.** Common weaknesses get one fixed sentence, such as "A crafted input can freeze your server".
 - **Nothing is dropped silently.** Lockfile entries and advisories the scan cannot use are logged, returned by the API and shown, each with its reason.
 - **The plan works without a model.** 1 to 5 short lines are built from the report alone. A model may only reword them, and its lines are kept only when they pass a grounding check: every version, advisory id and package marker must be the report's own, with no links or commands. A report with a malicious package never goes to a model, so it cannot soften that warning. The page marks a model's lines "AI-written".
@@ -80,7 +80,7 @@ flowchart TD
 
 | Request | Answer |
 |---|---|
-| `POST /api/scans` with `{ "url": "…" }` | 202 and the new scan, or 200 and the scan already running for that repository |
+| `POST /api/scans` with `{ "url": "…" }` | 202 and the new scan, or 200 and the scan already under way for that repository |
 | `GET /api/scans/:id` | The scan, with its report once it completes |
 | `GET /api/scans/:id/events` | Server-sent events: the scan now, then after every change |
 
@@ -103,7 +103,7 @@ The C4 diagrams (context, containers, components) are in [docs/architecture.md](
 - Scans live in memory and are lost on restart.
 - No login. The server listens on 127.0.0.1 only, and refuses a request whose `Host` is not local. It needs auth before it runs anywhere else.
 - Changes follow one way in per direct dependency, the shortest, so a longer path can keep a nested copy.
-- In a large project, packages past the registry cap name the package itself.
+- In a large project, Changes past the registry cap name the package itself.
 - No reachability analysis: a vulnerable package counts whether or not its code is called.
 - A small local model sometimes writes a line the grounding check refuses. The plan's own words are shown instead.
 
