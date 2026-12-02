@@ -163,6 +163,27 @@ input {
   margin: 0 auto;
   padding: 0 var(--s4);
 }
+.bar {
+  height: 52px;
+  background: var(--cell);
+  border-bottom: 0.5px solid var(--sep);
+}
+.bar .wrap {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+}
+.brand {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.bar .btn {
+  margin-left: auto;
+  height: 32px;
+  font-size: 14px;
+}
 .band {
   background: var(--cell);
   border-bottom: 0.5px solid var(--sep);
@@ -1163,6 +1184,9 @@ h1 {
   .wrap {
     padding-left: var(--s2);
     padding-right: var(--s2);
+  }
+  .bar {
+    height: 48px;
   }
   h1 {
     font-size: 22px;

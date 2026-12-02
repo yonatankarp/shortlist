@@ -9,6 +9,9 @@ export const barParts = (): HTMLElement[] => [...screen.getByRole("img").childre
 // The legend's items as they read.
 export const legend = (): (string | null)[] => [...(document.querySelector(".legend")?.children ?? [])].map((item) => item.textContent);
 
+// Opens the page at an address, as a fresh load does: no new entry in its history.
+export const openAt = (path = "/"): void => history.replaceState(null, "", path);
+
 // Types a repository URL on the start page and presses Scan.
 export function submitUrl(url: string): void {
   fireEvent.change(screen.getByLabelText("GitHub repository URL"), { target: { value: url } });
