@@ -16,13 +16,17 @@ flowchart LR
     runner --> domain["Domain"]
     ports -.-|implemented by| adapters["Outbound adapters"]
   end
-  adapters --> outside
+  adapters --> github
+  adapters --> osv
+  adapters --> kev
+  adapters --> npm
+  adapters --> model
   subgraph outside["Outside systems"]
-    direction TB
-    github["GitHub"] ~~~ osv["OSV.dev"]
-    osv ~~~ kev["CISA KEV"]
-    kev ~~~ npm["npm registry"]
-    npm ~~~ model["Model server (optional)"]
+    github["GitHub"]
+    osv["OSV.dev"]
+    kev["CISA KEV"]
+    npm["npm registry"]
+    model["Model server (optional)"]
   end
   classDef person fill:#08427b,color:#fff
   classDef part fill:#438dd5,color:#fff
@@ -80,13 +84,17 @@ flowchart LR
     page["Page (React)"] -->|HTTP, events| server["Server (Fastify, Node)"]
     server --> scans["Scan repository (in memory)"]
   end
-  server -->|reads from| outside
+  server --> github
+  server --> osv
+  server --> kev
+  server --> npm
+  server --> model
   subgraph outside["Outside systems"]
-    direction TB
-    github["GitHub"] ~~~ osv["OSV.dev"]
-    osv ~~~ kev["CISA KEV"]
-    kev ~~~ npm["npm registry"]
-    npm ~~~ model["Model server (optional)"]
+    github["GitHub"]
+    osv["OSV.dev"]
+    kev["CISA KEV"]
+    npm["npm registry"]
+    model["Model server (optional)"]
   end
   classDef person fill:#08427b,color:#fff
   classDef part fill:#438dd5,color:#fff
