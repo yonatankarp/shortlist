@@ -1,14 +1,9 @@
-import { reportOf } from "./build-report.ts";
-import type { Releases } from "./change.ts";
 import { compareText } from "./compare-text.ts";
-import { type Finding, packageKey } from "./finding.ts";
-import type { Dependency } from "./lockfile.ts";
+import type { Finding } from "./finding.ts";
+import { type Dependency, packageKey } from "./lockfile.ts";
 import { type Ranked, rankedOf } from "./ranked.ts";
-import { MAX_REGISTRY_NAMES } from "./registry-names.ts";
 import { RemediationAction } from "./remediation-action.ts";
-import type { ScanReport } from "./scan-report.ts";
 import { severityRank } from "./severity.ts";
-import type { Skipped } from "./skipped.ts";
 import { upgradeTarget } from "./upgrade-target.ts";
 import type { VersionScheme } from "./version-scheme.ts";
 
@@ -73,16 +68,4 @@ export function rankActions(findings: readonly Finding[], scheme: VersionScheme)
       .map((group) => toAction(group, scheme))
       .sort(byRank(scheme)),
   );
-}
-
-// Ranks the findings and reviews them at once, for a caller that has the releases up front, under the default cap. An
-// empty `releases` means the registry couldn't be read, as for reportOf.
-export function prioritize(
-  findings: readonly Finding[],
-  packagesChecked: number,
-  skipped: readonly Skipped[],
-  scheme: VersionScheme,
-  releases: Releases,
-): ScanReport {
-  return reportOf(rankActions(findings, scheme), packagesChecked, skipped, scheme, releases, MAX_REGISTRY_NAMES);
 }

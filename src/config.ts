@@ -10,8 +10,7 @@ import { REGISTRY_CACHE_MS, REGISTRY_CACHE_NAMES } from "./adapters/outbound/in-
 import { REGISTRY_AT_ONCE, REGISTRY_TIMEOUT_MS } from "./adapters/outbound/npm/registry.ts";
 import { DETAILS_AT_ONCE, OSV_TIMEOUT_MS } from "./adapters/outbound/osv/advisory-source.ts";
 import { MAX_REGISTRY_NAMES } from "./domain/registry-names.ts";
-import { SUMMARY_LIMITS } from "./domain/summary.ts";
-import type { SummaryLimits } from "./domain/summary-check.ts";
+import { type SummaryLimits, SUMMARY_LIMITS } from "./domain/summary-check.ts";
 
 // The longest any request to a source may take.
 const MAX_TIMEOUT_MS = 120_000;

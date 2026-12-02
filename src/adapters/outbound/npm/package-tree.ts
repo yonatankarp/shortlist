@@ -1,5 +1,4 @@
-import { type Dependency, InstalledVersion, Listing, shortestWay, type Way } from "../../../domain/lockfile.ts";
-import { type Hop, packageKey } from "../../../domain/finding.ts";
+import { type Dependency, type Hop, InstalledVersion, Listing, packageKey, shortestWay, type Way } from "../../../domain/lockfile.ts";
 import type { Skipped } from "../../../domain/skipped.ts";
 import { compareText } from "../../../domain/compare-text.ts";
 import { isRecord } from "../json.ts";

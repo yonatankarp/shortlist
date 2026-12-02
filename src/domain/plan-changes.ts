@@ -6,13 +6,12 @@ import {
   OverrideChange,
   PackageChange,
   RefreshChange,
-  type Releases,
   UpdateChange,
   type Urgency,
 } from "./change.ts";
 import { type ClimbCases, Climber, ClimbKind } from "./climber.ts";
-import { packageKey } from "./finding.ts";
-import { type Path, pathOf } from "./lockfile.ts";
+import { packageKey, type Path, pathOf } from "./lockfile.ts";
+import type { Releases } from "./release.ts";
 import { isRefresh, type RemediationAction } from "./remediation-action.ts";
 import type { SemverVersion, VersionScheme } from "./version-scheme.ts";
 

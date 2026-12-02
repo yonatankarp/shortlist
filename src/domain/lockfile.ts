@@ -1,7 +1,20 @@
-import { type Hop, packageKey } from "./finding.ts";
 import type { Skipped } from "./skipped.ts";
 import { compareText } from "./compare-text.ts";
 import type { SemverVersion } from "./version-scheme.ts";
+
+// An installed package version, by its name and version.
+type PackageVersion = { readonly name: string; readonly version: SemverVersion };
+
+// The one key for an installed package version: "name@version".
+export const packageKey = ({ name, version }: PackageVersion): string => `${name}@${version.value}`;
+
+// One package on a way in: its name, its installed version (none for an entry the scan skipped) and the range its
+// parent, or the project, declares for it.
+export type Hop = {
+  readonly name: string;
+  readonly version: SemverVersion | undefined;
+  readonly range: string | undefined;
+};
 
 type LockfileContentsOf = { readonly dependencies: readonly Dependency[]; readonly skipped: readonly Skipped[] };
 

@@ -1,5 +1,5 @@
 import type { DependencyAdvisories } from "../domain/advisory-record.ts";
-import { Releases } from "../domain/change.ts";
+import { Releases } from "../domain/release.ts";
 import { Finding } from "../domain/finding.ts";
 import type { KnownExploited } from "../domain/known-exploited.ts";
 import type { LockfileContents } from "../domain/lockfile.ts";

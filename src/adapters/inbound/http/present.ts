@@ -24,7 +24,7 @@ import {
   warningOf,
 } from "./change-phrase.ts";
 import { type BarPart, barParts } from "./bar-parts.ts";
-import { failureReasons, STEP_LABEL } from "./phrase.ts";
+import { failureReasons, STEP_LABEL } from "./run-phrase.ts";
 import { calmText, contextParts, headline, pastCapText, SKIPPED_HEADING, verdictNote } from "./report-phrase.ts";
 import { planText } from "./plan-phrase.ts";
 import { skipReason } from "../../skip-reason.ts";
