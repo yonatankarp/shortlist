@@ -1,0 +1,94 @@
+/* Development only: the mock toolbar, floating in the bottom-left corner over the page, in the page's own tokens.
+   At most the width of the review's left column, so it never reaches the right one. */
+.mockbar {
+  position: fixed;
+  left: var(--s2);
+  bottom: var(--s2);
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1);
+  max-width: min(520px, calc(100vw - 2 * var(--s2)));
+  padding: 6px;
+  border: 0.5px solid var(--sep);
+  border-radius: var(--r-m);
+  background: var(--cell);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+  font-size: 14px;
+}
+/* Collapsed, it is the pill alone. */
+.mockbar:has(> [aria-expanded="false"]) {
+  padding: 0;
+  border-radius: 999px;
+}
+.mockbar-toggle {
+  height: 28px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--fill);
+  color: var(--label);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+/* Its controls wrap as the toolbar's own items, each label with its control. */
+.mockbar-tools {
+  display: contents;
+}
+.mockbar-pair {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.mockbar label {
+  color: var(--label-2);
+}
+.mockbar select {
+  max-width: 220px;
+  height: 28px;
+  padding: 0 4px;
+  border: 0.5px solid var(--sep);
+  border-radius: 6px;
+  background: var(--cell);
+  color: var(--label);
+  font: inherit;
+}
+.mockbar .btn {
+  height: 28px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+/* A segmented control: three radios that look like one pill. */
+.speed {
+  display: flex;
+  flex: none;
+  margin: 0;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--r-s);
+  background: var(--fill);
+}
+.speed label {
+  position: relative;
+  padding: 1px 10px;
+  border-radius: 6px;
+  color: var(--label);
+  font-weight: 500;
+  cursor: pointer;
+}
+.speed input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.speed label:has(input:checked) {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+.speed label:has(input:focus-visible) {
+  outline: 3px solid color-mix(in srgb, var(--accent) 60%, transparent);
+}

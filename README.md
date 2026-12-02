@@ -20,6 +20,15 @@ npm run build    # builds the page into web/dist
 npm start        # serves the page and the API on http://127.0.0.1:3000
 ```
 
+### Every state, with no API
+
+```sh
+npm ci --ignore-scripts
+npm run dev      # then open http://localhost:5173/?mock
+```
+
+A small "Mock · dev" toolbar floats over the real page. It plays 27 recorded scans: finished, failed and other. It sets the speed, jumps to any step or the end, and replays. The address holds what it shows, so a link lands on the same screen. The scans are generated, not committed: `npm run dev`, `npm test` and `npm run typecheck` build them with the real domain and presenter first, and the production build leaves them out.
+
 ### Settings
 
 All settings are optional. `npm start` reads `.env` if there is one. These are the ones you may want:
@@ -36,6 +45,15 @@ All settings are optional. `npm start` reads `.env` if there is one. These are t
 `npm run check` type-checks, tests and builds.
 
 ## Examples to try
+
+With no network, in mock mode:
+
+- `/?mock=typical-repo&at=end`: a typical review.
+- `/?mock=malicious-first&at=end`: a malicious package comes first.
+- `/?mock=no-lockfile&at=end`: a repository without a lockfile.
+- `/?mock=typical-repo&at=3`: step 3 of a scan, held.
+
+Live, on the start page:
 
 - https://github.com/OWASP/NodeGoat: an app that is vulnerable on purpose, with many issues.
 - https://github.com/vueschool/vuejs-masterclass-2024-edition: an everyday app, to see how a typical project reads.

@@ -1,5 +1,5 @@
 // Queries and fakes the page tests share. Not a test file itself, and only tests import it, so the build never holds it.
-import { act, fireEvent, screen, within } from "@testing-library/react";
+import { act, type BoundFunctions, fireEvent, type queries, screen, within } from "@testing-library/react";
 import type { ScanView } from "../../src/adapters/inbound/http/present.ts";
 import type { ScanApi } from "./api.ts";
 import { SCENARIOS } from "./mock/scenario-catalog.ts";
@@ -68,6 +68,12 @@ export class FakeScanApi implements ScanApi {
 // A scan as a watcher's line: its status and its step, "-" before the first.
 export const statusStep = (scan: ScanView): string => `${scan.status} ${scan.stepIndex ?? "-"}`;
 
+// The page's main heading as it reads.
+export const heading = (): string | null => screen.getByRole("heading", { level: 1 }).textContent;
+
+// The page's address: its path and query.
+export const address = (): string => `${location.pathname}${location.search}`;
+
 // Mock mode's scenario by its name; a name there is none of is a mistake in the test.
 export function scenario(name: string): Scenario {
   const found = SCENARIOS[name];
@@ -86,4 +92,14 @@ export function scanOf(name: string): ScanView {
 export function headlineOf(name: string): string | undefined {
   const last = scenario(name).states.at(-1);
   return last && "scan" in last ? last.scan.report?.headline : undefined;
+}
+
+// The mock toolbar, and the choices made in it.
+export const toolbar = (): BoundFunctions<typeof queries> => within(screen.getByRole("complementary", { name: "Mock · dev" }));
+export const choose = (name: string): void => {
+  fireEvent.change(toolbar().getByLabelText("Scenario"), { target: { value: name } });
+};
+export function jump(label: string): void {
+  const select = toolbar().getByLabelText("Jump to");
+  fireEvent.change(select, { target: { value: within(select).getByRole("option", { name: label }).getAttribute("value") } });
 }
