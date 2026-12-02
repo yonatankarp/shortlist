@@ -71,7 +71,7 @@ C4Component
   Rel(runner, domain, "Ranks, plans")
   Rel(runner, ports, "Reads, saves")
   Rel(adapters, ports, "Implement")
-  UpdateLayoutConfig($c4ShapeInRow="1", $c4BoundaryInRow="1")
+  UpdateLayoutConfig($c4ShapeInRow="2", $c4BoundaryInRow="1")
 ```
 
 - **HTTP adapter** (`src/adapters/inbound/http`): `buildServer` holds the routes and the event stream, and the presenter words every title, risk and note.
