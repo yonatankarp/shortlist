@@ -142,6 +142,13 @@ h1 {
   font-weight: 700;
   letter-spacing: -0.02em;
 }
+.label {
+  display: block;
+  padding: 0 var(--s2) var(--s1);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label-2);
+}
 
 /* Grouped inset list: rows on the grouped page. */
 .list {
@@ -175,6 +182,22 @@ h1 {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.fold > li > .row .t {
+  font-weight: 400;
+}
+.row .side {
+  color: var(--label-2);
+  font-size: 15px;
+}
+/* A folded list opens inline: its rows sit inside the row that holds them. */
+.row + div > .list {
+  border-radius: 0;
+  box-shadow: none;
+  border-top: 0.5px solid var(--sep);
+}
+.row + div > .list > li {
+  padding-left: var(--s2);
 }
 
 /* Severity: the dot is never the only cue; the chip says it in words. */
@@ -259,6 +282,15 @@ h1 {
   width: 8px;
   height: 8px;
 }
+.label.head {
+  display: flex;
+  align-items: center;
+}
+.label.head .meta {
+  margin-left: auto;
+  color: var(--ok-text);
+  font-weight: 500;
+}
 
 /* Disclosures */
 .chev {
@@ -331,6 +363,21 @@ h1 {
   background: var(--fill);
   color: var(--label-2);
   font-size: 12px;
+  font-weight: 500;
+}
+.skipped {
+  padding-left: var(--s2);
+}
+.skipped h3 {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--label);
+}
+.skipped li {
+  margin-top: 2px;
+}
+.skipped strong {
+  color: var(--label);
   font-weight: 500;
 }
 
@@ -455,6 +502,107 @@ h1 {
   font-weight: 600;
 }
 
+/* Review work area: the first action on the left, what follows on the right. */
+.work {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); /* minmax: a long row clips, never widens the page */
+  gap: var(--s3);
+  align-items: start;
+  padding-top: 20px;
+  padding-bottom: var(--s3);
+}
+.stack {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s3);
+}
+.start {
+  background: var(--cell);
+  border-radius: var(--r-l);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.start .body {
+  padding: var(--s3);
+}
+.start .how {
+  margin-top: var(--s1);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.start .win {
+  margin-top: var(--s1);
+  color: var(--ok-text);
+  font-size: 15px;
+  font-weight: 500;
+}
+.start h3 {
+  margin-top: 12px;
+  font-size: 24px;
+  line-height: 1.25;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+.details {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: var(--s2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.details .chev {
+  color: var(--accent);
+}
+.start .more {
+  padding: 12px 0 0;
+}
+.warn {
+  display: flex;
+  gap: 12px;
+  padding: var(--s2) var(--s3);
+  background: var(--danger-tint);
+  border-top: 0.5px solid var(--danger-line);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.warn svg {
+  margin-top: 3px;
+  color: var(--danger-text);
+}
+.calm {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  padding: var(--s3);
+  background: var(--cell);
+  border-radius: var(--r-l);
+  box-shadow: var(--shadow);
+  font-size: 17px;
+}
+.calm .seal {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+.calm .seal svg {
+  width: 20px;
+  height: 20px;
+}
+
+/* A scan's run: heading and count, a 5-part meter, and the steps. */
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+}
+
 /* The end of a scan: a check (finished) or an X in a calm grey circle (failed) that draws itself once. */
 .seal {
   width: 44px;
@@ -510,6 +658,12 @@ h1 {
   }
 }
 
+@media (max-width: 900px) {
+  .work {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 /* Phone: one column, rows on one line, the short chip in place of the long one. */
 @media (max-width: 600px) {
   /* Sides only: each screen keeps its own top and bottom padding. */
@@ -519,6 +673,22 @@ h1 {
   }
   h1 {
     font-size: 22px;
+  }
+  .work {
+    padding-top: var(--s3);
+  }
+  .start .body {
+    padding: var(--s2) 20px;
+  }
+  .start h3 {
+    margin-top: var(--s1);
+    font-size: 20px;
+  }
+  .details {
+    margin-top: 12px;
+  }
+  .warn {
+    padding: 12px 20px;
   }
   .row {
     gap: 8px;
@@ -556,5 +726,8 @@ h1 {
   }
   .more {
     padding-left: calc(14px + 10px + 8px);
+  }
+  .head {
+    flex-wrap: wrap;
   }
 }

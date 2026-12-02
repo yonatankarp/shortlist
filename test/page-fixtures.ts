@@ -21,6 +21,7 @@ export { AffectedRange, type Finding } from "../src/domain/finding.ts";
 export { Severity } from "../src/domain/severity.ts";
 export { skip, SkippedKind } from "../src/domain/skipped.ts";
 export { finding, type FindingSpec, fixedIn, malicious, registry, way } from "./domain-support.ts";
+export { nested } from "./presenter-support.ts";
 
 // How many packages every completed scan checked, as its clean headline counts them.
 export const PACKAGES_CHECKED = 120;
