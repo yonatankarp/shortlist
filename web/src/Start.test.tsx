@@ -16,16 +16,12 @@ const scanButton = () => screen.getByRole("button", { name: "Scan" }) as HTMLBut
 describe("the start page", () => {
   test("starts a scan of the URL typed, and hands the started scan on", async () => {
     const started = queued();
-    const urls: string[] = [];
     const handed: ScanView[] = [];
-    const api = new FakeScanApi(async (url) => {
-      urls.push(url);
-      return started;
-    });
+    const api = new FakeScanApi(async () => started);
     render(<Start api={api} onStarted={(scan) => handed.push(scan)} />);
     submitUrl("github.com/expressjs/express");
     await waitFor(() => expect(handed).toEqual([started]));
-    expect(urls).toEqual(["github.com/expressjs/express"]);
+    expect(api.started).toEqual(["github.com/expressjs/express"]);
   });
 
   test("Scan is disabled while the scan starts", () => {

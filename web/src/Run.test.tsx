@@ -81,16 +81,12 @@ describe("a failed run", () => {
 
   test("Scan again scans the same repository and hands the new scan on", async () => {
     const again = queued();
-    const urls: string[] = [];
     const handed: ScanView[] = [];
-    const api = new FakeScanApi(async (url) => {
-      urls.push(url);
-      return again;
-    });
+    const api = new FakeScanApi(async () => again);
     show({ kind: RunKind.Failed, scan: failed(OSV_DOWN, { stepIndex: 1 }), api, onStarted: (scan) => handed.push(scan) });
     fireEvent.click(screen.getByRole("button", { name: "Scan again" }));
     await waitFor(() => expect(handed).toEqual([again]));
-    expect(urls).toEqual(["github.com/example-org/shop"]);
+    expect(api.started).toEqual(["github.com/example-org/shop"]);
   });
 
   test("Scan again that cannot start says why, after the reason", async () => {
